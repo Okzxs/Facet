@@ -41,6 +41,7 @@ class PlaybackLoadErrorPolicy @Inject constructor(
 
         val attempts = invalidations[trackId] ?: 0
         if (attempts >= MAX_INVALIDATIONS) return C.TIME_UNSET
+        if (invalidations.size >= MAX_TRACKS) invalidations.clear()
         invalidations[trackId] = attempts + 1
         cache.remove(trackId)
         resolver.invalidate(trackId)
@@ -50,6 +51,7 @@ class PlaybackLoadErrorPolicy @Inject constructor(
     private companion object {
         val EXPIRED_CODES = setOf(401, 403, 404, 410)
         const val MAX_INVALIDATIONS = 2
+        const val MAX_TRACKS = 500
         const val RETRY_DELAY_MS = 250L
     }
 }
