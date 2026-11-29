@@ -10,6 +10,7 @@ import com.facet.music.core.import.PlaylistPayloadParser
 import com.facet.music.core.import.ProfileLinkParser
 import com.facet.music.core.import.ProfilePlaylist
 import com.facet.music.core.network.ApiClient
+import com.facet.music.core.network.NewPipeDownloader
 import com.facet.music.core.network.RateLimiter
 import com.facet.music.core.network.RateLimiterKeys
 import com.facet.music.core.network.SourceRateLimiter
@@ -17,8 +18,11 @@ import com.facet.music.core.util.rethrowCancellation
 import com.facet.music.data.model.Source
 import com.facet.music.data.model.Track
 import com.facet.music.data.source.external.SpotifyProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -57,6 +61,7 @@ class PlaylistImportServiceImpl @Inject constructor(
     private val json: Json,
     private val spotifyProvider: SpotifyProvider,
     @SourceRateLimiter(RateLimiterKeys.DEEZER) private val deezerRateLimiter: RateLimiter,
+    private val newPipeDownloader: NewPipeDownloader,
 ) : PlaylistImportService {
 
     override suspend fun load(link: String): PlaylistImportResult =
@@ -90,34 +95,44 @@ class PlaylistImportServiceImpl @Inject constructor(
             )
         }
 
-    private fun loadWithNewPipe(
+    private suspend fun loadWithNewPipe(
         service: StreamingService,
         url: String,
         importService: ImportService,
-    ): PlaylistImportResult = runCatching {
-        val handler = service.playlistLHFactory.fromUrl(url)
-        val extractor = service.getPlaylistExtractor(handler)
-        extractor.fetchPage()
+    ): PlaylistImportResult = try {
+        withTimeout(NEWPIPE_TIMEOUT_MS) {
+            newPipeDownloader.withCancellation {
+                runCatching {
+                    val handler = service.playlistLHFactory.fromUrl(url)
+                    val extractor = service.getPlaylistExtractor(handler)
+                    extractor.fetchPage()
 
-        val items = mutableListOf<StreamInfoItem>()
-        var page = extractor.initialPage
-        items += page.items.filterIsInstance<StreamInfoItem>()
-        var pages = 1
-        while (pages < MAX_NEWPIPE_PAGES && page.hasNextPage()) {
-            page = extractor.getPage(page.nextPage)
-            items += page.items.filterIsInstance<StreamInfoItem>()
-            pages++
+                    val items = mutableListOf<StreamInfoItem>()
+                    var page = extractor.initialPage
+                    items += page.items.filterIsInstance<StreamInfoItem>()
+                    var pages = 1
+                    while (pages < MAX_NEWPIPE_PAGES && page.hasNextPage()) {
+                        page = extractor.getPage(page.nextPage)
+                        items += page.items.filterIsInstance<StreamInfoItem>()
+                        pages++
+                    }
+
+                    val tracks = items.mapNotNull { it.toImportedTrack(importService) }
+                    successOrEmpty(
+                        extractor.name,
+                        importService,
+                        tracks,
+                        isIncomplete = pages == MAX_NEWPIPE_PAGES && page.hasNextPage(),
+                    )
+                }.rethrowCancellation()
+                    .getOrElse { error -> networkFailure(error) }
+            }
         }
-
-        val tracks = items.mapNotNull { it.toImportedTrack(importService) }
-        successOrEmpty(
-            extractor.name,
-            importService,
-            tracks,
-            isIncomplete = pages == MAX_NEWPIPE_PAGES && page.hasNextPage(),
-        )
-    }.rethrowCancellation()
-        .getOrElse { error -> networkFailure(error) }
+    } catch (e: TimeoutCancellationException) {
+        failure(ImportError.NETWORK, "Импорт занял слишком много времени")
+    } catch (e: CancellationException) {
+        throw e
+    }
 
     private fun StreamInfoItem.toImportedTrack(service: ImportService): Track? {
         if (url.isBlank() || name.isBlank()) return null
@@ -328,6 +343,7 @@ class PlaylistImportServiceImpl @Inject constructor(
         const val TAG = "PlaylistImportService"
 
         const val MAX_NEWPIPE_PAGES = 5
+        const val NEWPIPE_TIMEOUT_MS = 20_000L
         const val UNKNOWN_ARTIST = "Unknown artist"
         const val DEEZER_PLAYLIST_URL = "https://api.deezer.com/playlist/"
         const val SPOTIFY_NOT_CONFIGURED_MESSAGE = "Добавьте ключи Spotify в настройках"

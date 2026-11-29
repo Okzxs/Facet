@@ -28,8 +28,10 @@ class StreamValidator @Inject constructor(
         val now = System.currentTimeMillis()
         cache[url]?.let { if (it.expiresAtMs > now) return it.kind }
         val kind = withContext(Dispatchers.IO) { probe(url, isHls) }
-        cache[url] = Cached(kind, now + TTL_MS)
-        if (cache.size > MAX_CACHE) cache.clear()
+        if (kind != StreamKind.INVALID) {
+            cache[url] = Cached(kind, now + TTL_MS)
+            if (cache.size > MAX_CACHE) cache.clear()
+        }
         return kind
     }
 

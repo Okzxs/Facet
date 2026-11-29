@@ -1,6 +1,7 @@
 package com.facet.music.data.source.imports
 
 import com.facet.music.core.import.ImportError
+import com.facet.music.core.network.NewPipeDownloader
 import com.facet.music.core.network.RateLimiter
 import com.facet.music.core.spotify.SpotifyAuthState
 import com.facet.music.data.repository.AppSettings
@@ -49,6 +50,7 @@ class PlaylistImportServiceTest {
             json = json,
             spotifyProvider = spotify,
             deezerRateLimiter = RateLimiter(),
+            newPipeDownloader = mockk(relaxed = true),
         )
     }
 

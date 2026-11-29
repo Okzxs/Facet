@@ -66,6 +66,8 @@ class QueueRepositoryTest {
         assertEquals("B", snapshot?.tracks?.get(1)?.title)
         assertEquals(1, snapshot?.currentIndex)
         assertEquals(42_500L, snapshot?.positionMs)
+        assertEquals(1, dao.getMeta()?.currentIndex)
+        assertEquals(42_500L, dao.getMeta()?.positionMs)
     }
 
     @Test

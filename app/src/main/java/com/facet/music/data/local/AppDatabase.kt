@@ -31,6 +31,7 @@ import com.facet.music.data.local.entity.GenreWeightEntity
 import com.facet.music.data.local.entity.PlaylistEntity
 import com.facet.music.data.local.entity.PlaylistTrackEntity
 import com.facet.music.data.local.entity.QueueEntity
+import com.facet.music.data.local.entity.QueueMetaEntity
 import com.facet.music.data.local.entity.RecentlyShownEntity
 import com.facet.music.data.local.entity.ResolvedMatchEntity
 import com.facet.music.data.local.entity.SearchCacheEntity
@@ -54,6 +55,7 @@ import com.facet.music.data.local.entity.WaveSessionEntity
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
         QueueEntity::class,
+        QueueMetaEntity::class,
         ResolvedMatchEntity::class,
         ArtistCacheEntity::class,
         FollowedArtistEntity::class,
@@ -63,7 +65,7 @@ import com.facet.music.data.local.entity.WaveSessionEntity
         CanonicalTrackEntity::class,
         TrackVariantEntity::class,
     ],
-    version = 20,
+    version = 21,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
