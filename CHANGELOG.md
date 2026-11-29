@@ -1,15 +1,21 @@
 # Changelog
 
-## Не выпущено
+## 1.2.0 — 29.11.2026
 
-### Cloud UI 1.1.0 (экспериментальная ветка `redesign-experimental`)
+### Релиз 1.2.0
+- `versionCode = 7`, `versionName = "1.2.0"`; ветка `redesign-experimental` слита в `main`, тег `v1.2.0` запускает GitHub Actions.
+- Новый Cloud UI: Bento-главная, кинематографичный плеер, единый `CloudBottomShelf`, Cloud-настройки/медиатека/импорт и обновлённый виджет.
+- Аудит-фиксы: офлайн-файлы через `DefaultDataSource`/`FileDataSource`, лимит обложки 3 МБ, отмена NewPipe-импорта, `INVALID` не кэшируется, очередь и позиция в одной Room-транзакции (`queue_meta`, v21), ограничены кэши и сброшен retry-счётчик.
+- Тесты: 508 тестов, 0 failures (1 skipped); release APK собирается только в CI.
+
+### Cloud UI 1.2.0 (экспериментальная ветка `redesign-experimental`)
 - Дизайн-система переписана с нуля: облачная палитра (светлая `#F7F7FC` / `#FFFFFF`, тёмная `#0F1016` / `#12131A`, перивинкловый акцент `#5B63D6`), Google Sans Flex с весами 400/500/600 и большими lineHeight, формы 8/12/16/24/32.
 - `Motion.kt` переведён на мягкие пружины: press `0.75/MediumLow`, reveal `0.78/Low`, bounce `0.60/MediumLow`; добавлены `CloudSpacing`, `CloudReveal` и `Modifier.cloudPress` (scale 0.96).
 - Атомы переписаны на тональные поверхности без тяжёлых теней: TrackCard (обложка 64, радиус 24), плавающий док, мини-плеер, карточки коллекций, EmptyState, SectionHeader.
 - Экраны Home, Search, Library, Settings, Artist, Import и Player получили сетку 24/32, новые отступы и staggered-появление; переходы вкладок — M3 Emphasized + лёгкий scale.
 - Плеер для ахроматичных обложек берёт акцент темы (ирис), а не серый: `PlayerDynamicColors.withCloudAccent`.
 - Serif по умолчанию выключен; Google Sans стал основной гарнитурой.
-- Тесты: 86 suite / 506 тестов, 0 failures (1 skipped); debug-сборка и live-проверка на A26.
+- Тесты: 86 suite / 508 тестов, 0 failures (1 skipped); debug-сборка и live-проверка на A26.
 
 ### Виджет плеера
 - Виджет переписан на адаптивные раскладки (`SizeMode.Exact`): полоса 4×1, карточка 2×2/2×3 и широкая 4×2+ сами выбирают компоновку по фактическому размеру, без жёстких 250×110/150×150dp.
@@ -25,7 +31,7 @@
 - Починены кнопки «вперёд/назад»: `MediaButtonReceiver` на API 26+ игнорирует не-play команды, поэтому prev/next теперь идут внутренним broadcast'ом в `MusicService`.
 - На паузе волна складывается в ровную линию с точкой на прогрессе, как в плеере приложения.
 - В полосах появился лайк: в широкой 4×1 — справа, в узкой 2×2 — рядом с prev/play/next.
-- Тесты: 86 suite / 506 тестов, 0 failures (1 skipped); новый `WidgetFormatTest`, `WidgetPaletteTest` и `WidgetWaveTest`.
+- Тесты: 86 suite / 508 тестов, 0 failures (1 skipped); новый `WidgetFormatTest`, `WidgetPaletteTest` и `WidgetWaveTest`.
 - Сочные анимации: press-scale 0.92 с alpha 0.94, reveal-подъём 28dp и stagger 55 мс, пружины press 0.62/650, reveal 0.68/340; переходы вкладок slide на полширины + scale 0.94, play/pause bounce, выбор дока 1.08, bounce-вход bottom-sheet.
 - Плеер: облачная карточка «Далее» заполняет пустоту, action-кнопки и speed/queue стали pill, play/pause пружинно подпрыгивает; синусоида слайдера не тронута.
 - EmptyState получил мягкую многослойную иллюстрацию; в Import добавлена облачная подсказка «Твоя музыка будет здесь», отступы 24.

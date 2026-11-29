@@ -1,13 +1,19 @@
-# Активный контекст — Обновлено 12.11.2026
+# Активный контекст — Обновлено 29.11.2026
 
 ## Активные проекты
 | Проект  | Статус   | Последняя сессия | Следующее действие |
 |---------|----------|------------------|--------------------|
-| Facet | релиз 1.1.0 | Сессия 69, фазы 10–11 и релиз 1.1.0 (12.11.2026): 65 suite / 389 тестов, код очищен от комментариев, `versionCode = 6` | Проверить CI-сборку по тегу `v1.1.0` и прогнать релизный чек-лист на Samsung A26 и A55 (One UI 7) |
+| Facet | релиз 1.2.0 | Сессия 105 (29.11.2026): Cloud UI, аудит-фиксы, 508 тестов, `versionCode = 7` | Проверить CI-сборку по тегу `v1.2.0` и установить APK из артефактов GitHub |
 
 ## Жёсткие правила среды (не нарушать)
 - **Локальная сборка Release запрещена из-за нехватки ОЗУ. Release собирается только через CI/CD.** R8/minify локально вызывал OOM Killer (сессия умирала, см. 12.11.2026). Разрешены локально: `assembleDebug`, `compileDebugKotlin`, `testDebugUnitTest`. Release: пуш тега `v*` → артефакт из GitHub Actions (`.github/workflows/android_release.yml`).
 - Установка APK на телефон: adb по WiFi (`adb connect <ip>:<порт>`; был `192.168.1.102:36861`).
+
+### Финал 1.2.0 и слияние (29.11.2026)
+- **Версия:** `versionCode = 7`, `versionName = "1.2.0"`; ветка `redesign-experimental` слита в `main`, тег `v1.2.0` запускает GitHub Actions (`.github/workflows/android_release.yml`).
+- **Cloud UI:** Bento-главная, кинематографичный плеер с cloud-панелью и параллаксом, единый `CloudBottomShelf`, Cloud-настройки/медиатека/импорт, обновлённый виджет.
+- **Аудит-фиксы:** офлайн `file://` через `DefaultDataSource`/`FileDataSource`; artwork ограничен 3 МБ; импорт NewPipe отменяемый с таймаутом 20 с; `StreamValidator` не кэширует `INVALID`; очередь и позиция в одной Room-транзакции (`queue_meta`, v21); кэши резолвера (200), `knownTracks` (300), SoundCloud (500), retry-map (500) ограничены; retry сбрасывается на `STATE_READY`.
+- **Проверка:** 508 тестов, 0 failures (1 skipped); debug APK SHA-256 `e2e946bcdc9efa8a462ac0e7151a962052b20d3517ab5c723e90651eda659f4f`. Release — только CI.
 
 ### Финал 1.1.0 и фазы 10–11 (12.11.2026)
 - **Версия:** `versionCode = 6`, `versionName = "1.1.0"`, тег `v1.1.0` запускает CI release-сборку. Зависимости production без изменений; в `testImplementation` добавлен `com.squareup.okhttp3:mockwebserver:4.12.0`.
