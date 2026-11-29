@@ -59,7 +59,7 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    fun `migration from version 1 to 20 preserves likes and creates all tables`() = runBlocking {
+    fun `migration from version 1 to 21 preserves likes and creates all tables`() = runBlocking {
         createVersion1Database()
 
         val database = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
@@ -96,7 +96,7 @@ class DatabaseMigrationTest {
             assertEquals(1, chart.size)
             assertTrue(chart.single().cachedAt > 0)
 
-            assertEquals(20, database.openHelper.writableDatabase.version)
+            assertEquals(21, database.openHelper.writableDatabase.version)
             assertTrue(hasTable(database.openHelper.writableDatabase, "resolved_matches"))
             assertTrue(!hasTable(database.openHelper.writableDatabase, "audio_cache"))
             assertTrue(hasTable(database.openHelper.writableDatabase, "artist_cache"))
@@ -106,6 +106,7 @@ class DatabaseMigrationTest {
             assertTrue(hasTable(database.openHelper.writableDatabase, "artist_blocklist"))
             assertTrue(hasTable(database.openHelper.writableDatabase, "canonical_tracks"))
             assertTrue(hasTable(database.openHelper.writableDatabase, "track_variants"))
+            assertTrue(hasTable(database.openHelper.writableDatabase, "queue_meta"))
             assertTrue(
                 "seedTracksJson" in tableColumns(database.openHelper.writableDatabase, "wave_sessions"),
             )

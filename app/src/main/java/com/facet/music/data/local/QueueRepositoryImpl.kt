@@ -26,8 +26,9 @@ class QueueRepositoryImpl @Inject constructor(
         if (rows.isEmpty()) return@withContext null
         val tracks = rows.mapNotNull { it.toTrack() }
         if (tracks.isEmpty()) return@withContext null
-        val savedIndex = prefs.getInt(KEY_INDEX, 0)
-        val savedPosition = prefs.getLong(KEY_POSITION, 0L)
+        val meta = queueDao.getMeta()
+        val savedIndex = meta?.currentIndex ?: prefs.getInt(KEY_INDEX, 0)
+        val savedPosition = meta?.positionMs ?: prefs.getLong(KEY_POSITION, 0L)
         QueueSnapshot(
             tracks = tracks,
             currentIndex = savedIndex.coerceIn(0, tracks.lastIndex),
@@ -41,15 +42,15 @@ class QueueRepositoryImpl @Inject constructor(
                 clear()
                 return@withContext
             }
-            queueDao.replaceAll(tracks.mapIndexed { index, track -> track.toEntity(index) })
-            prefs.edit()
-                .putInt(KEY_INDEX, currentIndex.coerceIn(0, tracks.lastIndex))
-                .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
-                .apply()
+            queueDao.replaceAllWithMeta(
+                items = tracks.mapIndexed { index, track -> track.toEntity(index) },
+                currentIndex = currentIndex.coerceIn(0, tracks.lastIndex),
+                positionMs = positionMs.coerceAtLeast(0L),
+            )
         }
 
     override suspend fun clear() = withContext(Dispatchers.IO) {
-        queueDao.clear()
+        queueDao.clearAll()
         prefs.edit().remove(KEY_INDEX).remove(KEY_POSITION).apply()
     }
 

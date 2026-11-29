@@ -1,6 +1,18 @@
 # PROGRESS.md — История разработки
 
-## Последнее обновление: 28.11.2026 (премиальная полировка UI)
+## Последнее обновление: 29.11.2026 (аудит-фиксы)
+
+---
+
+## Сессия 104: исправление найденных аудитом багов (29.11.2026)
+
+- **Офлайн.** `PlaybackDataSourceFactory` теперь строит upstream через `DefaultDataSource.Factory` с `OkHttpDataSource`; скачанный `file://` открывается `FileDataSource`. Добавлен regression-тест с пустым Media3-кэшем.
+- **Обложки.** `DownloadEngine.fetchArtwork` больше не вызывает `body.bytes()` без лимита: поток читается порциями, максимум 3 МБ, лишнее отбрасывается.
+- **Импорт.** `PlaylistImportService` оборачивает NewPipe-извлечение в `NewPipeDownloader.withCancellation` + `withTimeout(20s)`; отмена экрана отменяет HTTP-вызов.
+- **Валидатор.** `StreamValidator` кэширует только `PROGRESSIVE`/`HLS`, `INVALID` (включая сетевой сбой) не кэшируется 10 минут.
+- **Очередь.** Room v21: таблица `queue_meta`; очередь, индекс и позиция пишутся одной транзакцией. Добавлена миграция 20→21 и проверка в `DatabaseMigrationTest`.
+- **Память.** Ограничены `PlaybackResolver.cache` (200), `knownTracks` (300) и `SoundCloudApi.idCache` (500); `PlaybackLoadErrorPolicy` сбрасывает счётчик на `STATE_READY`.
+- **Проверка.** 508 тестов, 0 failures (1 skipped). APK 34 387 953 байт, SHA-256 `17c10bbebbdfdbcafa00de7b87469ce559aff0232ddf13608a62fd7b9cd4822d`. UI, тема и навигация не менялись.
 
 ---
 

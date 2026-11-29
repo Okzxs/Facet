@@ -120,7 +120,19 @@ internal class DownloadEngine(
             if (!response.isSuccessful) return null
             val body = response.body ?: return null
             if (body.contentLength() > MAX_ARTWORK_BYTES) return null
-            return body.bytes()
+            val output = java.io.ByteArrayOutputStream()
+            body.byteStream().use { input ->
+                val buffer = ByteArray(16 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_ARTWORK_BYTES) return null
+                    output.write(buffer, 0, read)
+                }
+            }
+            return output.toByteArray().takeIf { it.isNotEmpty() }
         }
     }
 

@@ -22,6 +22,10 @@ class PlaybackLoadErrorPolicy @Inject constructor(
 
     private val invalidations = ConcurrentHashMap<String, Int>()
 
+    fun reset(trackId: String?) {
+        if (!trackId.isNullOrBlank()) invalidations.remove(trackId)
+    }
+
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val exception = loadErrorInfo.exception
         val code = (exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode

@@ -58,6 +58,15 @@ class PlaybackResolver @Inject constructor(
 
     fun remember(track: Track) {
         knownTracks[track.id] = track
+        if (knownTracks.size > MAX_KNOWN_TRACKS) {
+            val excess = knownTracks.size - MAX_KNOWN_TRACKS
+            knownTracks.keys
+                .asSequence()
+                .filter { it != activeTrackId.value }
+                .take(excess)
+                .toList()
+                .forEach(knownTracks::remove)
+        }
     }
 
     fun setActiveTrack(track: Track) {
@@ -130,6 +139,7 @@ class PlaybackResolver @Inject constructor(
                             effective,
                             effective.expiresAtMs ?: defaultExpiry(effective),
                         )
+                        trimCache()
                         Result.success(effective)
                     }
                 }
@@ -161,6 +171,22 @@ class PlaybackResolver @Inject constructor(
         }
         if (requireProgressive && entry.stream.isHls) return null
         return entry.stream
+    }
+
+    private fun trimCache() {
+        if (cache.size <= MAX_CACHED_TRACKS) return
+        val active = activeTrackId.value
+        val now = System.currentTimeMillis()
+        cache.entries.forEach { entry ->
+            val expiresAt = entry.value.expiresAtMs
+            if (entry.key != active && expiresAt != null && expiresAt <= now) {
+                cache.remove(entry.key)
+            }
+        }
+        while (cache.size > MAX_CACHED_TRACKS) {
+            val key = cache.keys.firstOrNull { it != active } ?: break
+            cache.remove(key)
+        }
     }
 
     private suspend fun resolveFresh(
@@ -468,6 +494,8 @@ class PlaybackResolver @Inject constructor(
 
     private companion object {
         const val TAG = "PlaybackResolver"
+        const val MAX_CACHED_TRACKS = 200
+        const val MAX_KNOWN_TRACKS = 300
         const val MATCH_CANDIDATES = 10
         const val MAX_MATCHES = 8
         const val MATCH_TIMEOUT_MS = 10_000L

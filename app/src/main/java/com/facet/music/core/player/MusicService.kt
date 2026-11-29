@@ -269,6 +269,12 @@ class MusicService : MediaSessionService() {
                 updateFadeLoop(player)
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    loadErrorPolicy.reset(TrackMediaItem.trackOf(player.currentMediaItem)?.id)
+                }
+            }
+
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo,
                 newPosition: Player.PositionInfo,

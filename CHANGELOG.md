@@ -45,6 +45,7 @@
 - Настройки: карточки-секции с иконками, switch-строки в `surfaceContainerLow`, SegmentedButton в карточке.
 - Медиатека: крупные `PlaylistTile` с градиентным скримом и текстом на обложке.
 - Типографика: пересобраны lineHeight/letterSpacing, ripple/state layer на карточках и плейлистах.
+- Аудит-фиксы: офлайн-файлы открываются через `DefaultDataSource`/`FileDataSource`; обложка при скачивании ограничена 3 МБ и читается потоком; импорт плейлистов отменяется через `NewPipeDownloader.withCancellation` и имеет таймаут 20 с; `INVALID` потоки больше не кэшируются; очередь и позиция сохраняются одной Room-транзакцией (`queue_meta`, v21); кэши резолвера/SoundCloud ограничены, счётчик retry сбрасывается на `STATE_READY`.
 
 - Производительность: убран `cloudSheetEntrance` — шторки снова используют штатную M3-физику; scale/press карточек объединены в один `graphicsLayer` (`cloudCardMotion`), scroll-scale считается через `derivedStateOf` и читается только в layer; из списков Search/Library/Artist убраны per-item `CloudReveal`.
 - Чистка: удалены неиспользуемые `ResultsList`, `SearchHeader`, `SourceButton`, `UnavailableServiceWarning`, `LocalResultsSection`, `RecentColorDot`, `brandColor`, `toHexString`.

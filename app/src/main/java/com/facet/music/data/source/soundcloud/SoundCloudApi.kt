@@ -177,7 +177,10 @@ class SoundCloudApi internal constructor(
     private fun knownId(pageUrl: String): String? = idCache[pageUrl]
 
     private fun rememberId(pageUrl: String, id: String) {
-        if (pageUrl.isNotBlank()) idCache[pageUrl] = id
+        if (pageUrl.isNotBlank()) {
+            idCache[pageUrl] = id
+            if (idCache.size > MAX_ID_CACHE) idCache.clear()
+        }
     }
 
     private suspend fun resolveTrack(pageUrl: String): SoundCloudTrackDto =
@@ -258,6 +261,7 @@ class SoundCloudApi internal constructor(
 
     private companion object {
         const val API = "https://api-v2.soundcloud.com"
+        const val MAX_ID_CACHE = 500
         const val MAX_LIMIT = 200
         val URL_REGEX = Regex("""https?://\S+""")
     }

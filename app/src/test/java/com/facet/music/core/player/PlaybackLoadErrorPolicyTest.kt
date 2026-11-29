@@ -50,8 +50,11 @@ class PlaybackLoadErrorPolicyTest {
         assertEquals(250L, policy.getRetryDelayMsFor(info))
         assertEquals(C.TIME_UNSET, policy.getRetryDelayMsFor(info))
 
-        verify(exactly = 2) { cache.remove("sc:403") }
-        verify(exactly = 2) { resolver.invalidate("sc:403") }
+        policy.reset("sc:403")
+        assertEquals(250L, policy.getRetryDelayMsFor(info))
+
+        verify(exactly = 3) { cache.remove("sc:403") }
+        verify(exactly = 3) { resolver.invalidate("sc:403") }
     }
 
     @Test
