@@ -97,7 +97,9 @@ class SettingsRepositoryImpl @Inject constructor(
         appTheme = prefs.getString(KEY_APP_THEME, null)
             ?.takeIf { it in AppSettings.APP_THEMES }
             ?: "CLOUD",
-        glassEnabled = prefs.getBoolean(KEY_GLASS_ENABLED, false),
+        glassLevel = prefs.getString(KEY_GLASS_LEVEL, null)
+            ?.takeIf { it in GLASS_LEVELS }
+            ?: if (prefs.getBoolean(KEY_GLASS_ENABLED, false)) "TINT" else "OFF",
         serifDisplay = prefs.getBoolean(KEY_SERIF_DISPLAY, false),
         amoledBlack = prefs.getBoolean(KEY_AMOLED_BLACK, false),
         shapeStyle = prefs.getString(KEY_SHAPE_STYLE, null)
@@ -402,11 +404,12 @@ class SettingsRepositoryImpl @Inject constructor(
         _settings.update { (it ?: AppSettings()).copy(appTheme = normalized) }
     }
 
-    override suspend fun setGlassEnabled(enabled: Boolean) {
+    override suspend fun setGlassLevel(level: String) {
+        val normalized = level.takeIf { it in GLASS_LEVELS } ?: "OFF"
         withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_GLASS_ENABLED, enabled).apply()
+            prefs.edit().putString(KEY_GLASS_LEVEL, normalized).apply()
         }
-        _settings.update { (it ?: AppSettings()).copy(glassEnabled = enabled) }
+        _settings.update { (it ?: AppSettings()).copy(glassLevel = normalized) }
     }
 
     override suspend fun setSerifDisplay(enabled: Boolean) {
@@ -701,6 +704,10 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_APP_THEME = "app_theme"
 
         const val KEY_GLASS_ENABLED = "glass_enabled"
+
+        const val KEY_GLASS_LEVEL = "glass_level"
+
+        val GLASS_LEVELS = setOf("OFF", "TINT", "BLUR", "LIQUID")
 
         const val KEY_SERIF_DISPLAY = "serif_display"
 

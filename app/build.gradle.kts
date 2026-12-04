@@ -136,6 +136,7 @@ dependencies {
     implementation("com.jakewharton.retrofit:retrofit2-kotlinx-serialization-converter:1.0.0")
 
     implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation("dev.chrisbanes.haze:haze:1.3.1")
 
     implementation("com.materialkolor:material-kolor:2.0.2")
 

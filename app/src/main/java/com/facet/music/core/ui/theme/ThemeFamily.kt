@@ -46,7 +46,7 @@ data class ThemeProfile(
     val homeSectionOrder: List<String> = AppSettings.DEFAULT_HOME_SECTION_ORDER,
     val hiddenHomeSections: Set<String> = emptySet(),
     val libraryPlaylistLayout: String = AppSettings.LIBRARY_LIST,
-    val glassEnabled: Boolean = false,
+    val glassLevel: String = GlassLevel.OFF.key,
     val appTheme: String = ThemeFamily.CLOUD.key,
 ) {
     fun sanitized(): ThemeProfile = copy(
@@ -79,6 +79,7 @@ data class ThemeProfile(
         libraryPlaylistLayout = libraryPlaylistLayout
             .takeIf { it in AppSettings.LIBRARY_LAYOUTS }
             ?: AppSettings.LIBRARY_LIST,
+        glassLevel = GlassLevel.fromName(glassLevel).key,
         appTheme = ThemeFamily.fromName(appTheme).key,
     )
 
@@ -119,7 +120,7 @@ data class ThemeProfile(
             homeSectionOrder = settings.orderedHomeSections(),
             hiddenHomeSections = settings.hiddenHomeSections,
             libraryPlaylistLayout = settings.libraryPlaylistLayout,
-            glassEnabled = settings.glassEnabled,
+            glassLevel = settings.glassLevel,
             appTheme = settings.appTheme,
         ).sanitized()
 
@@ -146,7 +147,7 @@ data class ThemeProfile(
                 ),
                 playerLayout = AppSettings.LAYOUT_SIDE,
                 playerBackdrop = AppSettings.BACKDROP_SOLID,
-                glassEnabled = false,
+                glassLevel = GlassLevel.OFF.key,
                 appTheme = ThemeFamily.CLASSIC.key,
             ).sanitized()
 
@@ -155,7 +156,7 @@ data class ThemeProfile(
                 paletteMode = "SIGNATURE",
                 shapeStyle = "DEFAULT",
                 homeHeroStyle = AppSettings.HERO_MINIMAL,
-                glassEnabled = false,
+                glassLevel = GlassLevel.OFF.key,
                 appTheme = ThemeFamily.CLOUD.key,
             ).sanitized()
 
@@ -178,7 +179,7 @@ data class ThemeProfile(
                 playerLayout = AppSettings.LAYOUT_IMMERSIVE,
                 playerBackdrop = AppSettings.BACKDROP_COVER,
                 progressStyle = AppSettings.PROGRESS_WAVE,
-                glassEnabled = false,
+                glassLevel = GlassLevel.OFF.key,
                 appTheme = ThemeFamily.FLOW.key,
             ).sanitized()
         }
@@ -214,6 +215,6 @@ suspend fun SettingsRepository.applyThemeProfile(profile: ThemeProfile) {
     setHomeSectionOrder(safe.homeSectionOrder)
     setHiddenHomeSections(safe.hiddenHomeSections)
     setLibraryPlaylistLayout(safe.libraryPlaylistLayout)
-    setGlassEnabled(safe.glassEnabled)
+    setGlassLevel(safe.glassLevel)
     setAppTheme(safe.appTheme)
 }

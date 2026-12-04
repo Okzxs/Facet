@@ -38,7 +38,7 @@ data class AppSettings(
     val skipSilenceEnabled: Boolean = false,
     val paletteMode: String = "SIGNATURE",
     val appTheme: String = "CLOUD",
-    val glassEnabled: Boolean = false,
+    val glassLevel: String = "OFF",
     val serifDisplay: Boolean = false,
     val amoledBlack: Boolean = false,
     val shapeStyle: String = "DEFAULT",
@@ -232,7 +232,7 @@ interface SettingsRepository {
 
     suspend fun setAppTheme(theme: String)
 
-    suspend fun setGlassEnabled(enabled: Boolean)
+    suspend fun setGlassLevel(level: String)
 
     suspend fun setSerifDisplay(enabled: Boolean)
 

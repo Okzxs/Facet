@@ -8,6 +8,7 @@ import com.facet.music.core.player.PlaybackCache
 import com.facet.music.core.spotify.SpotifyAuthState
 import com.facet.music.core.ui.theme.AppearanceProfile
 import com.facet.music.core.ui.theme.AppearanceProfileStore
+import com.facet.music.core.ui.theme.GlassLevel
 import com.facet.music.core.ui.theme.ThemeFamily
 import com.facet.music.core.ui.theme.ThemeProfile
 import com.facet.music.core.ui.theme.ThemeProfileStore
@@ -162,8 +163,8 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setGlassEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setGlassEnabled(enabled) }
+    fun setGlassLevel(level: GlassLevel) {
+        viewModelScope.launch { settingsRepository.setGlassLevel(level.key) }
     }
 
     fun setDockStyle(style: String) {        viewModelScope.launch { settingsRepository.setDockStyle(style) }

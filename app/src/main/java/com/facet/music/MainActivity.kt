@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
                 shapeStyle = com.facet.music.core.ui.theme.FacetShapeStyle.fromName(settings.shapeStyle),
                 textScale = settings.textScale,
                 appTheme = com.facet.music.core.ui.theme.ThemeFamily.fromName(settings.appTheme),
-                glassEnabled = settings.glassEnabled,
+                glassLevel = com.facet.music.core.ui.theme.GlassLevel.fromName(settings.glassLevel),
             ) {
                 val context = LocalContext.current
                 LaunchedEffect(Unit) {

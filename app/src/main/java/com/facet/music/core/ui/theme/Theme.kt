@@ -110,7 +110,7 @@ fun FacetTheme(
     shapeStyle: FacetShapeStyle = FacetShapeStyle.DEFAULT,
     textScale: Float = 1f,
     appTheme: ThemeFamily = ThemeFamily.CLOUD,
-    glassEnabled: Boolean = false,
+    glassLevel: GlassLevel = GlassLevel.OFF,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -168,7 +168,7 @@ fun FacetTheme(
     ) {
         CompositionLocalProvider(
             LocalContentColor provides colorScheme.onBackground,
-            LocalFacetStyle provides FacetStyle(appTheme, glassEnabled),
+            LocalFacetStyle provides FacetStyle(appTheme, glassLevel),
         ) {
             content()
         }

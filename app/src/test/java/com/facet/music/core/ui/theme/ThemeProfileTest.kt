@@ -37,7 +37,7 @@ class ThemeProfileTest {
             ),
             hiddenHomeSections = setOf(AppSettings.SECTION_CHARTS),
             libraryPlaylistLayout = AppSettings.LIBRARY_LIST,
-            glassEnabled = true,
+            glassLevel = GlassLevel.LIQUID.key,
             appTheme = ThemeFamily.FLOW.key,
         ).sanitized()
 
@@ -58,9 +58,9 @@ class ThemeProfileTest {
         assertEquals("NIGHT_JAZZ", classic.paletteMode)
         assertEquals("SIGNATURE", cloud.paletteMode)
         assertEquals("DYNAMIC", flow.paletteMode)
-        assertFalse(classic.glassEnabled)
-        assertFalse(cloud.glassEnabled)
-        assertFalse(flow.glassEnabled)
+        assertEquals(GlassLevel.OFF.key, classic.glassLevel)
+        assertEquals(GlassLevel.OFF.key, cloud.glassLevel)
+        assertEquals(GlassLevel.OFF.key, flow.glassLevel)
         assertEquals(AppSettings.LIBRARY_LIST, flow.libraryPlaylistLayout)
     }
 
@@ -68,7 +68,7 @@ class ThemeProfileTest {
     fun `theme settings keep user overrides`() {
         val settings = AppSettings(
             appTheme = ThemeFamily.FLOW.key,
-            glassEnabled = true,
+            glassLevel = GlassLevel.LIQUID.key,
             paletteMode = "MONO",
             shapeStyle = "ROUND",
             libraryPlaylistLayout = AppSettings.LIBRARY_LIST,
@@ -77,7 +77,7 @@ class ThemeProfileTest {
         val profile = ThemeProfile.from(settings)
 
         assertEquals(ThemeFamily.FLOW.key, profile.appTheme)
-        assertTrue(profile.glassEnabled)
+        assertEquals(GlassLevel.LIQUID.key, profile.glassLevel)
         assertEquals("MONO", profile.paletteMode)
         assertEquals("ROUND", profile.shapeStyle)
         assertNotNull(ThemeProfile.parse(profile.toJson()))
