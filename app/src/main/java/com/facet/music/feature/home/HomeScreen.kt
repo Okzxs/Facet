@@ -146,12 +146,10 @@ fun HomeScreen(
         sections.filter { section ->
             section != AppSettings.SECTION_WAVE && when (section) {
                 AppSettings.SECTION_HERO -> heroTrack != null
-                AppSettings.SECTION_NEW_RELEASES ->
-                    uiState.isExtrasLoading || uiState.newReleases.isNotEmpty()
-                AppSettings.SECTION_CHARTS ->
-                    uiState.isExtrasLoading || uiState.charts.isNotEmpty()
+                AppSettings.SECTION_NEW_RELEASES -> uiState.newReleases.isNotEmpty()
+                AppSettings.SECTION_CHARTS -> uiState.charts.isNotEmpty()
                 AppSettings.SECTION_GENRES -> uiState.genreSections.isNotEmpty()
-                AppSettings.SECTION_RECOMMENDATIONS -> true
+                AppSettings.SECTION_RECOMMENDATIONS -> uiState.recommendations.isNotEmpty()
                 AppSettings.SECTION_RECENT -> recentTracks.isNotEmpty()
                 AppSettings.SECTION_MEMORIES -> uiState.memories.isNotEmpty()
                 AppSettings.SECTION_FRESH_LIKES -> freshLikes.isNotEmpty()
@@ -523,7 +521,7 @@ private fun CloudChartsBlock(
     listState: LazyListState,
     sectionKey: String,
 ) {
-    if (tracks.isEmpty() && !isLoading) return
+    if (tracks.isEmpty()) return
     Column {
         CloudSectionHeader(
             title = stringResource(R.string.home_charts),
@@ -647,7 +645,7 @@ private fun CloudReleasesBlock(
     listState: LazyListState,
     sectionKey: String,
 ) {
-    if (releases.isEmpty() && !isLoading) return
+    if (releases.isEmpty()) return
     Column {
         CloudSectionHeader(
             title = stringResource(R.string.home_new_releases),
@@ -869,6 +867,7 @@ private fun CloudRecommendationsBlock(
     onRetry: () -> Unit,
     index: Int,
 ) {
+    if (tracks.isEmpty()) return
     Column {
         CloudSectionHeader(
             title = stringResource(R.string.home_for_you),
@@ -905,6 +904,7 @@ private fun CloudTracksBlock(
     index: Int,
     sectionKey: String,
 ) {
+    if (tracks.isEmpty()) return
     Column {
         CloudSectionHeader(title = title, index = index, count = tracks.size)
         Spacer(Modifier.height(16.dp))
