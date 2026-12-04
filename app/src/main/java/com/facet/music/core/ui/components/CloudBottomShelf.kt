@@ -97,7 +97,11 @@ fun CloudBottomShelf(
         border = if (glassLevel != GlassLevel.OFF) {
             BorderStroke(
                 if (glassLevel == GlassLevel.LIQUID) 1.dp else 0.5.dp,
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
+                if (glassLevel == GlassLevel.LIQUID) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)
+                },
             )
         } else {
             null

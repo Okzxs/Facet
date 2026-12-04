@@ -628,7 +628,10 @@ private fun WaveMoodSection(
             )
         }
         Spacer(Modifier.height(12.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(end = 20.dp),
+        ) {
             items(items = WaveMood.entries, key = { it.name }) { item ->
                 WaveMoodChip(
                     mood = item,

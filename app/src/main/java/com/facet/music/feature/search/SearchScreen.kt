@@ -460,17 +460,18 @@ private fun SourceSwitcher(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) {
-            FlowRow(
+            Row(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 6.dp),
+                    .padding(end = 6.dp)
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 FilterChip(
                     selected = allSelected,
                     onClick = onSelectAll,
-                    modifier = Modifier.height(48.dp),
+                    modifier = Modifier.height(40.dp),
                     label = {
                         Text(
                             text = stringResource(R.string.search_all_sources),
@@ -491,7 +492,7 @@ private fun SourceSwitcher(
                         selected = service in selectedSources,
                         enabled = health.isConfigured || service in selectedSources,
                         onClick = { onToggle(service) },
-                        modifier = Modifier.height(48.dp),
+                        modifier = Modifier.height(40.dp),
                         label = {
                             Text(
                                 text = service.displayName,
