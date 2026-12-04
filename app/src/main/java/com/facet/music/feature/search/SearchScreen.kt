@@ -1518,17 +1518,12 @@ private fun CloudSearchHeader(compact: Boolean) {
 
 @Composable
 private fun CloudSourceCard(content: @Composable () -> Unit) {
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
+            .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
-        Box(modifier = Modifier.padding(16.dp)) {
-            content()
-        }
+        content()
     }
 }
 
@@ -1557,7 +1552,7 @@ private fun CloudResultsGrid(
     val gridState = rememberLazyGridState()
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Fixed(1),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -1588,7 +1583,7 @@ private fun CloudResultsGrid(
                                         CloudTrackBentoCard(
                         track = track,
                         isDownloaded = track.id in downloadedIds,
-                        hero = localResults.size == 1,
+                        hero = true,
                         onClick = { onTrackClick(track, localResults) },
                         onAddToPlaylist = { onAddToPlaylist(track) },
                         onArtistClick = { onTrackArtistClick(track) },
@@ -1654,7 +1649,7 @@ private fun CloudResultsGrid(
                                 CloudTrackBentoCard(
                     track = track,
                     isDownloaded = track.id in downloadedIds,
-                    hero = hero,
+                    hero = true,
                     onClick = { onTrackClick(track, tracks) },
                     onAddToPlaylist = { onAddToPlaylist(track) },
                     onArtistClick = { onTrackArtistClick(track) },
@@ -1769,38 +1764,37 @@ private fun CloudTrackBentoCard(
                     onClick = onClick,
                 ),
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.background,
             tonalElevation = 0.dp,
         ) {
             if (hero) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BentoArtwork(
                         track = track,
                         onMenuClick = { menuExpanded = true },
                         onPlayClick = onClick,
-                        modifier = Modifier.size(128.dp),
+                        modifier = Modifier.size(64.dp),
                     )
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = track.title,
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(4.dp))
                         Text(
                             text = track.artist,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BentoMetaChip(
                                 text = buildString {

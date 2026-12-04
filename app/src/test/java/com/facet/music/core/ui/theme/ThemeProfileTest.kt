@@ -1,0 +1,85 @@
+package com.facet.music.core.ui.theme
+
+import com.facet.music.data.repository.AppSettings
+import com.facet.music.data.repository.ThemeMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ThemeProfileTest {
+
+    @Test
+    fun `profile round trips through json`() {
+        val original = ThemeProfile(
+            themeMode = ThemeMode.DARK.name,
+            paletteMode = "NIGHT_JAZZ",
+            customAccentColor = 0xFF5B63D6.toInt(),
+            accentEnabled = true,
+            amoledBlack = true,
+            shapeStyle = "ROUND",
+            dockStyle = AppSettings.DOCK_ATTACHED,
+            dockLabels = AppSettings.LABELS_SELECTED,
+            homeHeroStyle = AppSettings.HERO_MINIMAL,
+            playerLayout = AppSettings.LAYOUT_IMMERSIVE,
+            coverShape = AppSettings.COVER_CIRCLE,
+            coverSize = AppSettings.COVER_MEDIUM,
+            playerBackdrop = AppSettings.BACKDROP_SOLID,
+            progressStyle = AppSettings.PROGRESS_LINE,
+            miniPlayerClose = false,
+            miniPlayerProgress = false,
+            tabOrder = listOf("wave", "home", "search", "library"),
+            hiddenTabs = setOf("library"),
+            homeSectionOrder = listOf(
+                AppSettings.SECTION_RECOMMENDATIONS,
+                AppSettings.SECTION_HERO,
+            ),
+            hiddenHomeSections = setOf(AppSettings.SECTION_CHARTS),
+            libraryPlaylistLayout = AppSettings.LIBRARY_LIST,
+            glassEnabled = true,
+            appTheme = ThemeFamily.FLOW.key,
+        ).sanitized()
+
+        val parsed = ThemeProfile.parse(original.toJson())
+
+        assertEquals(original, parsed)
+    }
+
+    @Test
+    fun `each theme has its own defaults and glass stays off`() {
+        val classic = ThemeProfile.defaults(ThemeFamily.CLASSIC)
+        val cloud = ThemeProfile.defaults(ThemeFamily.CLOUD)
+        val flow = ThemeProfile.defaults(ThemeFamily.FLOW)
+
+        assertEquals(ThemeFamily.CLASSIC.key, classic.appTheme)
+        assertEquals(ThemeFamily.CLOUD.key, cloud.appTheme)
+        assertEquals(ThemeFamily.FLOW.key, flow.appTheme)
+        assertEquals("NIGHT_JAZZ", classic.paletteMode)
+        assertEquals("SIGNATURE", cloud.paletteMode)
+        assertEquals("DYNAMIC", flow.paletteMode)
+        assertFalse(classic.glassEnabled)
+        assertFalse(cloud.glassEnabled)
+        assertFalse(flow.glassEnabled)
+        assertEquals(AppSettings.LIBRARY_LIST, flow.libraryPlaylistLayout)
+    }
+
+    @Test
+    fun `theme settings keep user overrides`() {
+        val settings = AppSettings(
+            appTheme = ThemeFamily.FLOW.key,
+            glassEnabled = true,
+            paletteMode = "MONO",
+            shapeStyle = "ROUND",
+            libraryPlaylistLayout = AppSettings.LIBRARY_LIST,
+        )
+
+        val profile = ThemeProfile.from(settings)
+
+        assertEquals(ThemeFamily.FLOW.key, profile.appTheme)
+        assertTrue(profile.glassEnabled)
+        assertEquals("MONO", profile.paletteMode)
+        assertEquals("ROUND", profile.shapeStyle)
+        assertNotNull(ThemeProfile.parse(profile.toJson()))
+    }
+}

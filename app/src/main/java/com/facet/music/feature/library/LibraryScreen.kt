@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
@@ -425,12 +426,12 @@ fun LibraryScreen(
                         onImport = onImportClick,
                     )
                 }
-            } else if (appSettings.libraryPlaylistLayout == AppSettings.LIBRARY_LIST) {
+            } else {
                 itemsIndexed(
                     items = playlists,
                     key = { _, playlist -> "playlist_${playlist.id}" },
-                ) { index, playlist ->
-                                        PlaylistListRow(
+                ) { _, playlist ->
+                    PlaylistListRow(
                         playlistName = playlist.name,
                         coverUrl = playlist.coverUrl,
                         trackCount = playlist.trackCount,
@@ -439,41 +440,6 @@ fun LibraryScreen(
                             .animateItem()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                     )
-
-                }
-            } else {
-                playlists.chunked(2).forEachIndexed { rowIndex, row ->
-                    item(key = "library_playlists_row_$rowIndex") {
-                        CloudReveal(index = rowIndex) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                row.forEachIndexed { columnIndex, playlist ->
-                                    val weight = when {
-                                        row.size == 1 -> 1.4f
-                                        rowIndex % 2 == 0 && columnIndex == 0 -> 1.35f
-                                        rowIndex % 2 == 1 && columnIndex == 1 -> 1.35f
-                                        else -> 1f
-                                    }
-                                    PlaylistTile(
-                                        playlistName = playlist.name,
-                                        coverUrl = playlist.coverUrl,
-                                        trackCount = playlist.trackCount,
-                                        onClick = { onPlaylistClick(playlist.id) },
-                                        modifier = Modifier.weight(weight),
-                                    )
-                                }
-                                if (row.size == 1) {
-                                    Spacer(Modifier.weight(0.6f))
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -941,74 +907,50 @@ private fun LibraryFavoritesBento(
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .cloudPress(interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            ),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(88.dp)
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(42.dp),
-                )
-            }
-            Spacer(Modifier.width(18.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.library_favorites),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            FilledIconButton(
-                onClick = onClick,
-                modifier = Modifier.size(width = 52.dp, height = 44.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(R.string.home_play_favourites_cd),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            Icon(
+                imageVector = Icons.Filled.Favorite,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(23.dp),
+            )
         }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.library_favorites),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -1038,17 +980,17 @@ private fun LibraryDownloadBentoCard(
                     onLongClick = { menuExpanded = true },
                     onClick = onClick,
                 ),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.background,
             tonalElevation = 0.dp,
         ) {
             Row(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(56.dp)
                         .clip(MaterialTheme.shapes.large)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {

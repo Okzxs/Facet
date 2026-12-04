@@ -70,6 +70,7 @@ import com.facet.music.core.ui.theme.CloudPanelShape
 import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.PillShape
 import com.facet.music.core.ui.theme.cloudPress
+import com.facet.music.core.ui.theme.glassSurfaceColor
 import com.facet.music.data.model.Track
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -119,7 +120,7 @@ internal fun FloatingMiniPlayer(
     val surfaceColor = if (embedded) {
         androidx.compose.ui.graphics.Color.Transparent
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
+        glassSurfaceColor(MaterialTheme.colorScheme.surfaceContainerHighest)
     }
     val interactionSource = remember { MutableInteractionSource() }
     val notePainter = rememberVectorPainter(Icons.Rounded.MusicNote)

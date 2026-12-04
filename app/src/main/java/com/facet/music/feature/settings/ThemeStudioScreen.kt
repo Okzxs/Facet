@@ -83,6 +83,7 @@ import com.facet.music.R
 import com.facet.music.core.ui.theme.AccentOptions
 import com.facet.music.core.ui.theme.FacetPalette
 import com.facet.music.core.ui.theme.FacetShapeStyle
+import com.facet.music.core.ui.theme.ThemeFamily
 import com.facet.music.data.repository.AppSettings
 import com.facet.music.data.repository.ThemeMode
 import kotlinx.coroutines.launch
@@ -187,6 +188,35 @@ fun ThemeStudioScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(26.dp),
             ) {
+                item(key = "app_themes") {
+                    StudioBlock(
+                        title = stringResource(R.string.studio_themes),
+                        hint = stringResource(R.string.studio_themes_hint),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemeFamily.entries.forEach { family ->
+                                ThemeFamilyCard(
+                                    family = family,
+                                    selected = settings.appTheme == family.key,
+                                    onClick = { viewModel.applyAppTheme(family) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        StudioSwitchRow(
+                            title = stringResource(R.string.studio_glass),
+                            hint = stringResource(R.string.studio_glass_hint),
+                            checked = settings.glassEnabled,
+                            onCheckedChange = viewModel::setGlassEnabled,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(onClick = viewModel::resetCurrentTheme) {
+                            Text(stringResource(R.string.studio_theme_reset))
+                        }
+                    }
+                }
+
                 item(key = "preview") {
                     StudioPreview(settings = settings)
                 }
@@ -669,23 +699,6 @@ fun ThemeStudioScreen(
                                 },
                             )
                         }
-                    }
-                }
-
-                item(key = "media") {
-                    StudioBlock(
-                        title = stringResource(R.string.studio_library),
-                        hint = stringResource(R.string.studio_library_hint),
-                    ) {
-                        StudioChipRow(
-                            title = stringResource(R.string.studio_library_playlists),
-                            options = listOf(
-                                AppSettings.LIBRARY_GRID to R.string.studio_library_grid,
-                                AppSettings.LIBRARY_LIST to R.string.studio_library_list,
-                            ),
-                            selected = settings.libraryPlaylistLayout,
-                            onSelect = viewModel::setLibraryPlaylistLayout,
-                        )
                     }
                 }
 
@@ -1376,11 +1389,118 @@ private fun homeSectionLabel(section: String): Int = when (section) {
     else -> R.string.studio_section_hero
 }
 
+@Composable
+private fun ThemeFamilyCard(
+    family: ThemeFamily,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val color = when (family) {
+        ThemeFamily.CLASSIC -> Color(0xFFE7E3DA)
+        ThemeFamily.CLOUD -> Color(0xFFE9EAFF)
+        ThemeFamily.FLOW -> Color(0xFF171426)
+    }
+    val content = when (family) {
+        ThemeFamily.CLASSIC -> Color(0xFF25231F)
+        ThemeFamily.CLOUD -> Color(0xFF25253A)
+        ThemeFamily.FLOW -> Color(0xFFF4EEFF)
+    }
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        border = if (selected) {
+            androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(116.dp)
+                    .height(78.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(color),
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(7.dp)
+                            .clip(CircleShape)
+                            .background(content.copy(alpha = 0.9f)),
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(content.copy(alpha = 0.22f)),
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.7f)
+                            .height(7.dp)
+                            .clip(CircleShape)
+                            .background(content.copy(alpha = 0.16f)),
+                    )
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(
+                        when (family) {
+                            ThemeFamily.CLASSIC -> R.string.theme_classic_title
+                            ThemeFamily.CLOUD -> R.string.theme_cloud_title
+                            ThemeFamily.FLOW -> R.string.theme_flow_title
+                        },
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = stringResource(
+                        when (family) {
+                            ThemeFamily.CLASSIC -> R.string.theme_classic_hint
+                            ThemeFamily.CLOUD -> R.string.theme_cloud_hint
+                            ThemeFamily.FLOW -> R.string.theme_flow_hint
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
 private fun studioFeedbackText(feedback: StudioFeedback): Int = when (feedback) {
     StudioFeedback.PROFILE_EXPORTED -> R.string.studio_profile_exported
     StudioFeedback.PROFILE_IMPORTED -> R.string.studio_profile_imported
     StudioFeedback.PROFILE_INVALID -> R.string.studio_profile_invalid
     StudioFeedback.PROFILE_RESET -> R.string.studio_profile_reset
+    StudioFeedback.THEME_APPLIED -> R.string.studio_theme_applied
     StudioFeedback.STYLE_SAVED -> R.string.studio_style_saved
     StudioFeedback.STYLE_APPLIED -> R.string.studio_style_applied
     StudioFeedback.STYLE_DELETED -> R.string.studio_style_deleted

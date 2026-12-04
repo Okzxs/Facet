@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -104,7 +105,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 private val HomePadding = 16.dp
-private val HomeGap = 24.dp
+private val HomeGap = 20.dp
 
 @Composable
 fun HomeScreen(
@@ -179,7 +180,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(
                 start = HomePadding,
                 end = HomePadding,
-                top = 24.dp,
+                top = 20.dp,
                 bottom = 24.dp + LocalBottomDockHeight.current,
             ),
             verticalArrangement = Arrangement.spacedBy(HomeGap),
@@ -339,10 +340,10 @@ private fun CloudHomeHeader(onSettingsClick: () -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             text = greeting,
-            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Normal),
+            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Normal),
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -358,7 +359,7 @@ private fun CloudWaveHero(onClick: () -> Unit) {
         interactionSource = interactionSource,
         modifier = Modifier
             .fillMaxWidth()
-            .height(180.dp)
+            .height(132.dp)
             .cloudPress(interactionSource),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -372,7 +373,7 @@ private fun CloudWaveHero(onClick: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(20.dp),
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -380,12 +381,12 @@ private fun CloudWaveHero(onClick: () -> Unit) {
                         imageVector = Icons.Rounded.Waves,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                     Spacer(Modifier.weight(1f))
                     FilledIconButton(
                         onClick = onClick,
-                        modifier = Modifier.size(52.dp),
+                        modifier = Modifier.size(42.dp),
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -395,22 +396,22 @@ private fun CloudWaveHero(onClick: () -> Unit) {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(R.string.home_wave_title),
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
                 Column {
                     Text(
                         text = stringResource(R.string.home_wave_title),
-                        style = MaterialTheme.typography.displaySmall,
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = stringResource(R.string.home_wave_subtitle),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                        maxLines = 2,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -451,7 +452,7 @@ private fun CloudContinueCard(
     compact: Boolean,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val height = if (compact) 104.dp else 128.dp
+    val height = if (compact) 96.dp else 108.dp
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
@@ -471,7 +472,7 @@ private fun CloudContinueCard(
         ) {
             CloudArtwork(
                 url = track.artworkUrl,
-                modifier = Modifier.size(if (compact) 72.dp else 88.dp),
+                modifier = Modifier.size(if (compact) 58.dp else 62.dp),
                 shape = MaterialTheme.shapes.large,
             )
             Spacer(Modifier.width(16.dp))
@@ -484,14 +485,14 @@ private fun CloudContinueCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = track.artist,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -522,6 +523,7 @@ private fun CloudChartsBlock(
     listState: LazyListState,
     sectionKey: String,
 ) {
+    if (tracks.isEmpty() && !isLoading) return
     Column {
         CloudSectionHeader(
             title = stringResource(R.string.home_charts),
@@ -645,6 +647,7 @@ private fun CloudReleasesBlock(
     listState: LazyListState,
     sectionKey: String,
 ) {
+    if (releases.isEmpty() && !isLoading) return
     Column {
         CloudSectionHeader(
             title = stringResource(R.string.home_new_releases),
@@ -743,50 +746,41 @@ private fun CloudGenresBlock(
     onTrackClick: (Track, List<Track>) -> Unit,
     index: Int,
 ) {
+    if (sections.isEmpty()) return
     Column {
         CloudSectionHeader(
             title = stringResource(R.string.home_genre_playlists),
             index = index,
             count = sections.size,
         )
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val left = sections.filterIndexed { position, _ -> position % 2 == 0 }
-            val right = sections.filterIndexed { position, _ -> position % 2 == 1 }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                left.forEachIndexed { position, section ->
-                    val track = section.tracks.firstOrNull() ?: return@forEachIndexed
-                    CloudGenreCard(
-                        section = section,
-                        height = when (position % 3) {
-                            0 -> 156.dp
-                            1 -> 128.dp
-                            else -> 140.dp
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { onTrackClick(track, section.tracks) },
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                right.forEachIndexed { position, section ->
-                    val track = section.tracks.firstOrNull() ?: return@forEachIndexed
-                    CloudGenreCard(
-                        section = section,
-                        height = when (position % 3) {
-                            0 -> 132.dp
-                            1 -> 148.dp
-                            else -> 120.dp
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { onTrackClick(track, section.tracks) },
-                    )
+        Spacer(Modifier.height(10.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(sections, key = { it.genre }) { section ->
+                val track = section.tracks.firstOrNull() ?: return@items
+                Surface(
+                    onClick = { onTrackClick(track, section.tracks) },
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 0.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = genreIcon(section.genre),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = section.genre,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

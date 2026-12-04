@@ -94,6 +94,10 @@ class SettingsRepositoryImpl @Inject constructor(
         paletteMode = prefs.getString(KEY_PALETTE_MODE, null)
             ?.takeIf { it in PALETTE_MODES }
             ?: "SIGNATURE",
+        appTheme = prefs.getString(KEY_APP_THEME, null)
+            ?.takeIf { it in AppSettings.APP_THEMES }
+            ?: "CLOUD",
+        glassEnabled = prefs.getBoolean(KEY_GLASS_ENABLED, false),
         serifDisplay = prefs.getBoolean(KEY_SERIF_DISPLAY, false),
         amoledBlack = prefs.getBoolean(KEY_AMOLED_BLACK, false),
         shapeStyle = prefs.getString(KEY_SHAPE_STYLE, null)
@@ -167,7 +171,7 @@ class SettingsRepositoryImpl @Inject constructor(
             ?: AppSettings.DEFAULT_EQ_BANDS,
         libraryPlaylistLayout = prefs.getString(KEY_LIBRARY_PLAYLIST_LAYOUT, null)
             ?.takeIf { it in AppSettings.LIBRARY_LAYOUTS }
-            ?: AppSettings.LIBRARY_GRID,
+            ?: AppSettings.LIBRARY_LIST,
         preferUncensored = prefs.getBoolean(KEY_PREFER_UNCENSORED, true),
         fadeMs = PlaybackAudioConfig.sanitizeFade(prefs.getInt(KEY_FADE_MS, 0)),
         audioBufferProfile = prefs.getString(KEY_AUDIO_BUFFER_PROFILE, null)
@@ -390,6 +394,21 @@ class SettingsRepositoryImpl @Inject constructor(
         _settings.update { (it ?: AppSettings()).copy(paletteMode = normalized) }
     }
 
+    override suspend fun setAppTheme(theme: String) {
+        val normalized = theme.takeIf { it in AppSettings.APP_THEMES } ?: "CLOUD"
+        withContext(Dispatchers.IO) {
+            prefs.edit().putString(KEY_APP_THEME, normalized).apply()
+        }
+        _settings.update { (it ?: AppSettings()).copy(appTheme = normalized) }
+    }
+
+    override suspend fun setGlassEnabled(enabled: Boolean) {
+        withContext(Dispatchers.IO) {
+            prefs.edit().putBoolean(KEY_GLASS_ENABLED, enabled).apply()
+        }
+        _settings.update { (it ?: AppSettings()).copy(glassEnabled = enabled) }
+    }
+
     override suspend fun setSerifDisplay(enabled: Boolean) {
         withContext(Dispatchers.IO) {
             prefs.edit().putBoolean(KEY_SERIF_DISPLAY, enabled).apply()
@@ -599,7 +618,7 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setLibraryPlaylistLayout(layout: String) {
         val normalized = layout.takeIf { it in AppSettings.LIBRARY_LAYOUTS }
-            ?: AppSettings.LIBRARY_GRID
+            ?: AppSettings.LIBRARY_LIST
         withContext(Dispatchers.IO) {
             prefs.edit().putString(KEY_LIBRARY_PLAYLIST_LAYOUT, normalized).apply()
         }
@@ -678,6 +697,10 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_SKIP_SILENCE = "skip_silence"
 
         const val KEY_PALETTE_MODE = "palette_mode"
+
+        const val KEY_APP_THEME = "app_theme"
+
+        const val KEY_GLASS_ENABLED = "glass_enabled"
 
         const val KEY_SERIF_DISPLAY = "serif_display"
 

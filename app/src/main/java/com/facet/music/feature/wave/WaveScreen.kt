@@ -892,25 +892,21 @@ private fun WaveBentoRow(
     onArtistClick: (Track) -> Unit,
     onExplain: (Track) -> Unit,
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(WaveGridGap),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         tracks.forEachIndexed { offset, track ->
             WaveTrackCard(
                 track = track,
                 index = startIndex + offset,
-                hero = false,
+                hero = true,
                 debugEnabled = debugEnabled,
                 onClick = { onPlay(track) },
                 onLongClick = { onLongClick(track) },
                 onArtistClick = { onArtistClick(track) },
                 onExplain = { onExplain(track) },
-                modifier = Modifier.weight(1f),
             )
-        }
-        if (tracks.size == 1) {
-            Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -953,12 +949,12 @@ private fun WaveTrackCard(
                     onClick = onClick,
                 ),
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.background,
             tonalElevation = 0.dp,
         ) {
             if (hero) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     WaveBentoArtwork(
@@ -966,27 +962,26 @@ private fun WaveTrackCard(
                         index = index,
                         onMenuClick = { menuExpanded = true },
                         onPlayClick = onClick,
-                        modifier = Modifier.size(132.dp),
+                        modifier = Modifier.size(64.dp),
                     )
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = track.title,
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(4.dp))
                         Text(
                             text = track.artist,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable(onClick = onArtistClick),
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(5.dp))
                         WaveMetaChip(
                             text = buildString {
                                 if (track.durationMs > 0) append(formatDuration(track.durationMs))

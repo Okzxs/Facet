@@ -37,6 +37,8 @@ data class AppSettings(
     val equalizerPreset: String = "FLAT",
     val skipSilenceEnabled: Boolean = false,
     val paletteMode: String = "SIGNATURE",
+    val appTheme: String = "CLOUD",
+    val glassEnabled: Boolean = false,
     val serifDisplay: Boolean = false,
     val amoledBlack: Boolean = false,
     val shapeStyle: String = "DEFAULT",
@@ -61,7 +63,7 @@ data class AppSettings(
     val lyricBold: Boolean = true,
     val lyricBlur: Boolean = true,
     val equalizerCustomBands: List<Float> = DEFAULT_EQ_BANDS,
-    val libraryPlaylistLayout: String = LIBRARY_GRID,
+    val libraryPlaylistLayout: String = LIBRARY_LIST,
     val preferUncensored: Boolean = true,
     val fadeMs: Int = 0,
     val audioBufferProfile: String = "MEDIUM",
@@ -92,6 +94,11 @@ data class AppSettings(
         const val LANGUAGE_SYSTEM: String = AppLocale.LANGUAGE_SYSTEM
 
         val SUPPORTED_LANGUAGES = AppLocale.supportedLanguages
+
+        const val THEME_CLASSIC: String = "CLASSIC"
+        const val THEME_CLOUD: String = "CLOUD"
+        const val THEME_FLOW: String = "FLOW"
+        val APP_THEMES = setOf(THEME_CLASSIC, THEME_CLOUD, THEME_FLOW)
 
         const val LIBRARY_GRID: String = "GRID"
         const val LIBRARY_LIST: String = "LIST"
@@ -222,6 +229,10 @@ interface SettingsRepository {
     suspend fun setSkipSilenceEnabled(enabled: Boolean)
 
     suspend fun setPaletteMode(mode: String)
+
+    suspend fun setAppTheme(theme: String)
+
+    suspend fun setGlassEnabled(enabled: Boolean)
 
     suspend fun setSerifDisplay(enabled: Boolean)
 
