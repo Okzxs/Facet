@@ -8,6 +8,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -61,7 +62,9 @@ import androidx.navigation.navArgument
 import com.facet.music.core.ui.components.CloudBottomShelf
 import com.facet.music.core.ui.components.DockLabels
 import com.facet.music.core.ui.components.ExpressiveNavigationRail
+import com.facet.music.core.ui.theme.LocalFacetStyle
 import com.facet.music.core.ui.theme.Motion
+import com.facet.music.core.ui.theme.ThemeFamily
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.facet.music.core.ui.theme.prewarmPlayerPalette
@@ -123,8 +126,9 @@ fun AppNavGraph(
     val showBottomBar by remember {
         derivedStateOf {
             val route = navBackStackEntry?.destination?.route
+            val settingsRoute = route == Screen.Settings.route || route?.startsWith("settings/") == true
             !isPlayerOpen &&
-                route != Screen.Settings.route &&
+                !settingsRoute &&
                 route != Screen.ThemeStudio.route &&
                 route != Screen.Import.route &&
                 route != Screen.LikedTracks.route &&
@@ -513,18 +517,29 @@ fun AppNavGraph(
                     )
                 }
 
-                val playerEnter = fadeIn(
-                    animationSpec = tween(
-                        durationMillis = Motion.EnterMillis,
-                        easing = Motion.EmphasizedDecelerate,
-                    ),
-                )
-                val playerExit = fadeOut(
-                    animationSpec = tween(
-                        durationMillis = Motion.ExitMillis,
-                        easing = Motion.EmphasizedAccelerate,
-                    ),
-                )
+                val flowSheet = LocalFacetStyle.current.family == ThemeFamily.FLOW
+                val playerEnter = if (flowSheet) {
+                    slideInVertically(
+                        animationSpec = spring(stiffness = 1500f, dampingRatio = 0.5f),
+                    ) { it } + fadeIn(tween(120))
+                } else {
+                    fadeIn(
+                        animationSpec = tween(
+                            durationMillis = Motion.EnterMillis,
+                            easing = Motion.EmphasizedDecelerate,
+                        ),
+                    )
+                }
+                val playerExit = if (flowSheet) {
+                    slideOutVertically(animationSpec = tween(220)) { it } + fadeOut(tween(160))
+                } else {
+                    fadeOut(
+                        animationSpec = tween(
+                            durationMillis = Motion.ExitMillis,
+                            easing = Motion.EmphasizedAccelerate,
+                        ),
+                    )
+                }
                 AnimatedVisibility(
                     visibleState = playerVisibleState,
                     enter = playerEnter,
