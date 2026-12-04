@@ -307,6 +307,10 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setSkipSilenceEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setSkipSilenceEnabled(enabled) }
+    }
+
     fun setResumeAfterFocusLoss(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setResumeAfterFocusLoss(enabled)

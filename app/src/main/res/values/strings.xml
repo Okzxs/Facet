@@ -64,6 +64,30 @@
 
     <!-- Настройки -->
     <string name="settings_title">Settings</string>
+    <string name="settings_hub_subtitle">Everything in one place</string>
+    <string name="settings_playback_title">Playback and sound</string>
+    <string name="settings_playback_hint">Resume, silence, cache and download quality</string>
+    <string name="settings_integrations_hint">Spotify, SoundCloud and YouTube</string>
+    <string name="settings_privacy_title">Privacy and data</string>
+    <string name="settings_privacy_hint">Anonymous statistics and diagnostics</string>
+    <string name="settings_privacy_note">Analytics sends only event names, app version and an anonymous install id. Track names, account data and crash stacks are not uploaded.</string>
+    <string name="settings_diagnostics_title">Diagnostics</string>
+    <string name="settings_diagnostics_hint">Local crash reports and build information</string>
+    <string name="settings_diagnostics_build">Facet %1$s (%2$d)</string>
+    <string name="settings_diagnostics_empty">No crash reports</string>
+    <string name="settings_diagnostics_clear">Clear reports</string>
+    <string name="settings_diagnostics_share">Share</string>
+    <string name="settings_diagnostics_open">Open diagnostics</string>
+    <string name="settings_about_title">About Facet</string>
+    <string name="settings_about_body">Facet is a Material 3 music aggregator. Built with Jetpack Compose, Media3 and NewPipe.</string>
+    <string name="settings_advanced">Advanced settings</string>
+    <string name="settings_connected">Connected</string>
+    <string name="settings_not_configured">Not configured</string>
+    <string name="settings_always_available">Always available</string>
+    <string name="settings_integrations_advanced">Open advanced integration settings</string>
+    <string name="settings_crash_count">Local crash reports: %1$d</string>
+    <string name="settings_skip_silence">Skip silence</string>
+    <string name="settings_skip_silence_hint">Skip silent parts during playback</string>
     <string name="settings_subtitle">Appearance, integrations and permissions</string>
     <string name="settings_back">Back</string>
     <string name="settings_appearance">Appearance</string>
@@ -154,6 +178,7 @@
     <string name="settings_downloads_section">Downloads and cache</string>
     <string name="settings_quality_title">Download quality</string>
     <string name="settings_quality_hint">Bitrate for downloads. YouTube picks the closest available stream.</string>
+    <string name="settings_download_quality">Download quality</string>
     <string name="settings_cache_title">Listened cache</string>
     <string name="settings_cache_empty">Nothing cached yet — Media3 saves tracks as you play.</string>
     <string name="settings_cache_summary">%1$s MB · %2$d entries</string>
