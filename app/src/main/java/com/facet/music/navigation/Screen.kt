@@ -24,6 +24,20 @@ sealed class Screen(val route: String) {
     object Player : Screen("player")
     object Settings : Screen("settings")
 
+    object SettingsLanguage : Screen("settings/language")
+
+    object SettingsPlayback : Screen("settings/playback")
+
+    object SettingsIntegrations : Screen("settings/integrations")
+
+    object SettingsPrivacy : Screen("settings/privacy")
+
+    object SettingsDiagnostics : Screen("settings/diagnostics")
+
+    object SettingsAbout : Screen("settings/about")
+
+    object SettingsAdvanced : Screen("settings/advanced")
+
     object ThemeStudio : Screen("studio")
 
     object LikedTracks : Screen("liked")

@@ -79,6 +79,13 @@ import com.facet.music.feature.player.PlayerViewModel
 import com.facet.music.feature.player.PlayerScreen
 import com.facet.music.feature.playlist.PlaylistScreen
 import com.facet.music.feature.search.SearchScreen
+import com.facet.music.feature.settings.AboutSettingsScreen
+import com.facet.music.feature.settings.DiagnosticsScreen
+import com.facet.music.feature.settings.IntegrationsSettingsScreen
+import com.facet.music.feature.settings.LanguageSettingsScreen
+import com.facet.music.feature.settings.PlaybackSettingsScreen
+import com.facet.music.feature.settings.PrivacySettingsScreen
+import com.facet.music.feature.settings.SettingsHubScreen
 import com.facet.music.feature.settings.SettingsScreen
 import com.facet.music.feature.settings.ThemeStudioScreen
 import com.facet.music.feature.wave.WaveScreen
@@ -389,13 +396,46 @@ fun AppNavGraph(
                     WaveScreen(onArtistClick = { track -> openArtist(track) })
                 }
                 composable(Screen.Settings.route) {
+                    SettingsHubScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenStudio = { navController.navigate(Screen.ThemeStudio.route) },
+                        onOpenLanguage = { navController.navigate(Screen.SettingsLanguage.route) },
+                        onOpenPlayback = { navController.navigate(Screen.SettingsPlayback.route) },
+                        onOpenIntegrations = { navController.navigate(Screen.SettingsIntegrations.route) },
+                        onOpenPrivacy = { navController.navigate(Screen.SettingsPrivacy.route) },
+                        onOpenDiagnostics = { navController.navigate(Screen.SettingsDiagnostics.route) },
+                        onOpenAbout = { navController.navigate(Screen.SettingsAbout.route) },
+                        onOpenAdvanced = { navController.navigate(Screen.SettingsAdvanced.route) },
+                    )
+                }
+                composable(Screen.SettingsLanguage.route) {
+                    LanguageSettingsScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Screen.SettingsPlayback.route) {
+                    PlaybackSettingsScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Screen.SettingsIntegrations.route) {
+                    IntegrationsSettingsScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenAdvanced = { navController.navigate(Screen.SettingsAdvanced.route) },
+                    )
+                }
+                composable(Screen.SettingsPrivacy.route) {
+                    PrivacySettingsScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenDiagnostics = { navController.navigate(Screen.SettingsDiagnostics.route) },
+                    )
+                }
+                composable(Screen.SettingsDiagnostics.route) {
+                    DiagnosticsScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Screen.SettingsAbout.route) {
+                    AboutSettingsScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Screen.SettingsAdvanced.route) {
                     SettingsScreen(
                         onBack = { navController.popBackStack() },
-                        onOpenStudio = {
-                            navController.navigate(Screen.ThemeStudio.route) {
-                                launchSingleTop = true
-                            }
-                        },
+                        onOpenStudio = { navController.navigate(Screen.ThemeStudio.route) },
                     )
                 }
                 composable(Screen.ThemeStudio.route) {

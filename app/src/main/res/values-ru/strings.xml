@@ -63,6 +63,30 @@
 
     <!-- Настройки -->
     <string name="settings_title">Настройки</string>
+    <string name="settings_hub_subtitle">Всё в одном месте</string>
+    <string name="settings_playback_title">Плеер и звук</string>
+    <string name="settings_playback_hint">Продолжение, тишина, кэш и качество загрузки</string>
+    <string name="settings_integrations_hint">Spotify, SoundCloud и YouTube</string>
+    <string name="settings_privacy_title">Приватность и данные</string>
+    <string name="settings_privacy_hint">Анонимная статистика и диагностика</string>
+    <string name="settings_privacy_note">Аналитика отправляет только имена событий, версию приложения и анонимный id установки. Названия треков, аккаунты и стек крашей не загружаются.</string>
+    <string name="settings_diagnostics_title">Диагностика</string>
+    <string name="settings_diagnostics_hint">Локальные отчёты о крашах и информация о сборке</string>
+    <string name="settings_diagnostics_build">Facet %1$s (%2$d)</string>
+    <string name="settings_diagnostics_empty">Отчётов о крашах нет</string>
+    <string name="settings_diagnostics_clear">Очистить отчёты</string>
+    <string name="settings_diagnostics_share">Поделиться</string>
+    <string name="settings_diagnostics_open">Открыть диагностику</string>
+    <string name="settings_about_title">О Facet</string>
+    <string name="settings_about_body">Facet — музыкальный агрегатор в стиле Material 3. Собран на Jetpack Compose, Media3 и NewPipe.</string>
+    <string name="settings_advanced">Расширенные настройки</string>
+    <string name="settings_connected">Подключено</string>
+    <string name="settings_not_configured">Не настроено</string>
+    <string name="settings_always_available">Доступно всегда</string>
+    <string name="settings_integrations_advanced">Открыть расширенные настройки интеграций</string>
+    <string name="settings_crash_count">Локальных отчётов о крашах: %1$d</string>
+    <string name="settings_skip_silence">Пропускать тишину</string>
+    <string name="settings_skip_silence_hint">Пропускать беззвучные участки при воспроизведении</string>
     <string name="settings_subtitle">Внешний вид, интеграции и разрешения</string>
     <string name="settings_back">Назад</string>
     <string name="settings_appearance">Оформление</string>
@@ -153,6 +177,7 @@
     <string name="settings_downloads_section">Загрузки и кэш</string>
     <string name="settings_quality_title">Качество загрузки</string>
     <string name="settings_quality_hint">Битрейт для скачивания. YouTube выбирает ближайший доступный поток.</string>
+    <string name="settings_download_quality">Качество загрузки</string>
     <string name="settings_cache_title">Кэш прослушанного</string>
     <string name="settings_cache_empty">Пока пусто — Media3 сохраняет треки по мере воспроизведения.</string>
     <string name="settings_cache_summary">%1$s МБ · %2$d записей</string>

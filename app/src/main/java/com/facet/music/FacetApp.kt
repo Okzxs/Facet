@@ -9,6 +9,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.WorkManager
 import com.facet.music.BuildConfig
 import com.facet.music.core.di.ApplicationScope
+import com.facet.music.core.diagnostics.CrashReporter
 import com.facet.music.core.network.NewPipeDownloader
 import com.facet.music.core.player.PlaybackCache
 import com.facet.music.data.source.soundcloud.SoundCloudClientIdProvider
@@ -59,6 +60,7 @@ class FacetApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReporter.install(this)
         enableStrictMode()
         NewPipe.init(newPipeDownloader)
         applicationScope.launch { runCatching { playbackCache.warmUp() } }
