@@ -88,7 +88,7 @@ class AppearanceProfileTest {
         assertEquals(ThemeMode.SYSTEM.name, safe.themeMode)
         assertEquals("SIGNATURE", safe.paletteMode)
         assertEquals("CLOUD", safe.appTheme)
-        assertTrue(safe.glassEnabled.not())
+        assertEquals(GlassLevel.OFF.key, safe.glassLevel)
         assertEquals("DEFAULT", safe.shapeStyle)
         assertEquals(AppSettings.DOCK_FLOATING, safe.dockStyle)
         assertEquals(AppSettings.LABELS_ALWAYS, safe.dockLabels)

@@ -83,6 +83,7 @@ import com.facet.music.R
 import com.facet.music.core.ui.theme.AccentOptions
 import com.facet.music.core.ui.theme.FacetPalette
 import com.facet.music.core.ui.theme.FacetShapeStyle
+import com.facet.music.core.ui.theme.GlassLevel
 import com.facet.music.core.ui.theme.ThemeFamily
 import com.facet.music.data.repository.AppSettings
 import com.facet.music.data.repository.ThemeMode
@@ -204,11 +205,22 @@ fun ThemeStudioScreen(
                             }
                         }
                         Spacer(Modifier.height(18.dp))
-                        StudioSwitchRow(
+                        StudioChipRow(
                             title = stringResource(R.string.studio_glass),
-                            hint = stringResource(R.string.studio_glass_hint),
-                            checked = settings.glassEnabled,
-                            onCheckedChange = viewModel::setGlassEnabled,
+                            options = listOf(
+                                GlassLevel.OFF.key to R.string.studio_glass_off,
+                                GlassLevel.TINT.key to R.string.studio_glass_tint,
+                                GlassLevel.BLUR.key to R.string.studio_glass_blur,
+                                GlassLevel.LIQUID.key to R.string.studio_glass_liquid,
+                            ),
+                            selected = settings.glassLevel,
+                            onSelect = { viewModel.setGlassLevel(GlassLevel.fromName(it)) },
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.studio_glass_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(6.dp))
                         TextButton(onClick = viewModel::resetCurrentTheme) {

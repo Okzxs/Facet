@@ -12,7 +12,7 @@ data class AppearanceProfile(
     val themeMode: String = ThemeMode.SYSTEM.name,
     val paletteMode: String = "SIGNATURE",
     val appTheme: String = "CLOUD",
-    val glassEnabled: Boolean = false,
+    val glassLevel: String = "OFF",
     val customAccentColor: Int? = null,
     val accentEnabled: Boolean = false,
     val amoledBlack: Boolean = false,
@@ -54,6 +54,7 @@ data class AppearanceProfile(
         paletteMode = paletteMode.takeIf { it in FacetPalette.entries.map(FacetPalette::name) }
             ?: "SIGNATURE",
         appTheme = appTheme.takeIf { it in AppSettings.APP_THEMES } ?: "CLOUD",
+        glassLevel = GlassLevel.fromName(glassLevel).key,
         textScale = textScale.coerceIn(0.85f, 1.3f),
         shapeStyle = shapeStyle.takeIf { it in FacetShapeStyle.entries.map(FacetShapeStyle::name) }
             ?: "DEFAULT",
@@ -115,7 +116,7 @@ data class AppearanceProfile(
             themeMode = settings.themeMode.name,
             paletteMode = settings.paletteMode,
             appTheme = settings.appTheme,
-            glassEnabled = settings.glassEnabled,
+            glassLevel = settings.glassLevel,
             customAccentColor = settings.customAccentColor,
             accentEnabled = settings.accentEnabled,
             amoledBlack = settings.amoledBlack,
@@ -163,7 +164,7 @@ suspend fun SettingsRepository.applyProfile(profile: AppearanceProfile) {
     )
     setPaletteMode(safe.paletteMode)
     setAppTheme(safe.appTheme)
-    setGlassEnabled(safe.glassEnabled)
+    setGlassLevel(safe.glassLevel)
     setCustomAccentColor(safe.customAccentColor)
     setAccentEnabled(safe.accentEnabled)
     setAmoledBlack(safe.amoledBlack)

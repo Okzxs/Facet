@@ -3,6 +3,8 @@ package com.facet.music.core.ui.components
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,13 +14,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.facet.music.core.ui.theme.GlassLevel
 import com.facet.music.core.ui.theme.LocalFacetStyle
 import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.glassSurfaceColor
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import com.facet.music.data.model.Track
 import com.facet.music.navigation.BottomNavItem
 
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 fun CloudBottomShelf(
     items: List<BottomNavItem>,
@@ -41,25 +52,53 @@ fun CloudBottomShelf(
     showProgress: Boolean,
     attached: Boolean,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
 ) {
     if (!showDock && !showMiniPlayer) return
+    val shape = if (attached) {
+        RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    } else {
+        MaterialTheme.shapes.extraLarge
+    }
+    val glassLevel = LocalFacetStyle.current.glassLevel
+    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+    val blurred = glassLevel.usesBlur && hazeState != null
+    val surfaceColor = if (blurred) Color.Transparent else glassSurfaceColor(base)
+    val hazeStyle = if (blurred) {
+        val alpha = if (glassLevel == GlassLevel.LIQUID) 0.42f else 0.58f
+        HazeStyle(
+            backgroundColor = base,
+            tints = listOf(HazeTint(base.copy(alpha = alpha))),
+            blurRadius = if (glassLevel == GlassLevel.LIQUID) 22.dp else 16.dp,
+            noiseFactor = 0.02f,
+            fallbackTint = HazeTint(base),
+        )
+    } else {
+        HazeStyle.Unspecified
+    }
+    val glassModifier = if (blurred) {
+        modifier.clip(shape).hazeEffect(hazeState, style = hazeStyle) {
+            inputScale = HazeInputScale.Fixed(0.33f)
+        }
+    } else {
+        modifier
+    }
     Surface(
         modifier = if (attached) {
-            modifier.fillMaxWidth()
+            glassModifier.fillMaxWidth()
         } else {
-            modifier
+            glassModifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         },
-        shape = if (attached) {
-            androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        } else {
-            MaterialTheme.shapes.extraLarge
-        },
-        color = glassSurfaceColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+        shape = shape,
+        color = surfaceColor,
         tonalElevation = 0.dp,
-        border = if (LocalFacetStyle.current.glassEnabled) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+        border = if (glassLevel != GlassLevel.OFF) {
+            BorderStroke(
+                if (glassLevel == GlassLevel.LIQUID) 1.dp else 0.5.dp,
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
+            )
         } else {
             null
         },

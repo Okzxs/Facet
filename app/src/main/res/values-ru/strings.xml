@@ -632,8 +632,12 @@
     <string name="studio_entry_sans">Без засечек</string>
     <string name="studio_themes">Темы</string>
     <string name="studio_themes_hint">Переключает всё приложение сразу. У каждой темы свои настройки оформления.</string>
+    <string name="studio_glass_off">Выкл</string>
+    <string name="studio_glass_tint">Тон</string>
+    <string name="studio_glass_blur">Блюр</string>
+    <string name="studio_glass_liquid">Liquid</string>
     <string name="studio_glass">Стеклянные панели</string>
-    <string name="studio_glass_hint">Полупрозрачный док и мини-плеер. По умолчанию выключено — на слабых телефонах может тормозить.</string>
+    <string name="studio_glass_hint">Уровень стекла. Тон — безопасный fallback, Блюр — Haze, Liquid — максимальный blur с рамкой. По умолчанию выключено.</string>
     <string name="studio_theme_reset">Сбросить текущую тему</string>
     <string name="studio_theme_applied">Тема применена и сохранена</string>
     <string name="theme_classic_title">Classic</string>

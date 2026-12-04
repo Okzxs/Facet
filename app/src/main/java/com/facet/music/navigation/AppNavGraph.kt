@@ -62,6 +62,8 @@ import com.facet.music.core.ui.components.CloudBottomShelf
 import com.facet.music.core.ui.components.DockLabels
 import com.facet.music.core.ui.components.ExpressiveNavigationRail
 import com.facet.music.core.ui.theme.Motion
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import com.facet.music.core.ui.theme.prewarmPlayerPalette
 import com.facet.music.data.model.Artist
 import com.facet.music.data.model.Source
@@ -231,6 +233,7 @@ fun AppNavGraph(
         !isMiniPlayerDismissed
 
     val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
+    val glassState = remember { HazeState() }
     val bottomDockHeight = navBarHeight
 
     Box(
@@ -244,7 +247,8 @@ fun AppNavGraph(
                 startDestination = Screen.Home.route,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = if (wideLayout) 80.dp else 0.dp),
+                    .padding(start = if (wideLayout) 80.dp else 0.dp)
+                    .hazeSource(glassState),
                 enterTransition = { tabEnterTransition(navItems) },
                 exitTransition = { tabExitTransition(navItems) },
                 popEnterTransition = { tabEnterTransition(navItems) },
@@ -465,6 +469,7 @@ fun AppNavGraph(
                         showClose = settings.miniPlayerClose,
                         showProgress = settings.miniPlayerProgress,
                         attached = settings.dockStyle == AppSettings.DOCK_ATTACHED,
+                        hazeState = glassState,
                     )
                 }
 

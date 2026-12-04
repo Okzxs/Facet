@@ -625,8 +625,12 @@
     <string name="studio_entry_sans">Sans</string>
     <string name="studio_themes">Themes</string>
     <string name="studio_themes_hint">Switch the whole app instantly. Each theme keeps its own appearance settings.</string>
+    <string name="studio_glass_off">Off</string>
+    <string name="studio_glass_tint">Tint</string>
+    <string name="studio_glass_blur">Blur</string>
+    <string name="studio_glass_liquid">Liquid</string>
     <string name="studio_glass">Glass surfaces</string>
-    <string name="studio_glass_hint">Translucent dock and mini player. Off by default — can feel slower on weak phones.</string>
+    <string name="studio_glass_hint">Glass level. Tint is the safe fallback, Blur uses Haze, Liquid is the deepest blur with a rim. Off by default.</string>
     <string name="studio_theme_reset">Reset current theme</string>
     <string name="studio_theme_applied">Theme applied and saved</string>
     <string name="theme_classic_title">Classic</string>
