@@ -922,19 +922,52 @@ private fun CloudTrackRow(
     onTrackClick: (Track, List<Track>) -> Unit,
     showRank: Boolean,
 ) {
-    val rowState = rememberLazyListState()
-    LazyRow(
-        state = rowState,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        itemsIndexed(items = tracks, key = { _, track -> track.id }) { index, track ->
-            CloudTrackCard(
-                track = track,
-                rank = if (showRank) index + 1 else null,
-                width = 160.dp,
-                state = rowState,
-                onClick = { onTrackClick(track, tracks) },
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        tracks.take(6).forEachIndexed { index, track ->
+            val interactionSource = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = ripple(),
+                        onClick = { onTrackClick(track, tracks) },
+                    )
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showRank) {
+                    Text(
+                        text = (index + 1).toString().padStart(2, '0'),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.width(24.dp),
+                    )
+                }
+                CloudArtwork(
+                    url = track.artworkUrl,
+                    modifier = Modifier.size(48.dp),
+                    shape = MaterialTheme.shapes.medium,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
