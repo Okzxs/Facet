@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -34,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -46,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,11 +83,42 @@ fun SettingsHubScreen(
     onOpenAdvanced: () -> Unit,
 ) {
     val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    val q = query.trim().lowercase()
+    val appearanceTitle = stringResource(R.string.settings_appearance)
+    val appearanceHint = stringResource(R.string.settings_theme_hint)
+    val languageTitle = stringResource(R.string.settings_language_section)
+    val languageHint = stringResource(R.string.settings_language_hint)
+    val playbackTitle = stringResource(R.string.settings_playback_title)
+    val playbackHint = stringResource(R.string.settings_playback_hint)
+    val integrationsTitle = stringResource(R.string.settings_integrations)
+    val integrationsHint = stringResource(R.string.settings_integrations_hint)
+    val privacyTitle = stringResource(R.string.settings_privacy_title)
+    val privacyHint = stringResource(R.string.settings_privacy_hint)
+    val diagnosticsTitle = stringResource(R.string.settings_diagnostics_title)
+    val diagnosticsHint = stringResource(R.string.settings_diagnostics_hint)
+    val aboutTitle = stringResource(R.string.settings_about_title)
+    val aboutHint = stringResource(R.string.settings_about_hint)
+    fun matches(vararg values: String): Boolean =
+        q.isBlank() || values.any { it.lowercase().contains(q) }
     SettingsPage(
         title = stringResource(R.string.settings_title),
         subtitle = stringResource(R.string.settings_hub_subtitle),
         onBack = onBack,
     ) {
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                placeholder = { Text(stringResource(R.string.settings_search_hint)) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            )
+        }
         item {
             SettingsHubRow(
                 icon = Icons.Rounded.Favorite,
@@ -99,26 +133,26 @@ fun SettingsHubScreen(
             )
         }
         item { HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp)) }
-        item {
-            SettingsHubRow(Icons.Rounded.Palette, stringResource(R.string.settings_appearance), stringResource(R.string.settings_theme_hint), onClick = onOpenStudio)
+        if (matches(appearanceTitle, appearanceHint)) item {
+            SettingsHubRow(Icons.Rounded.Palette, appearanceTitle, appearanceHint, onClick = onOpenStudio)
         }
-        item {
-            SettingsHubRow(Icons.Rounded.Language, stringResource(R.string.settings_language_section), stringResource(R.string.settings_language_hint), onClick = onOpenLanguage)
+        if (matches(languageTitle, languageHint)) item {
+            SettingsHubRow(Icons.Rounded.Language, languageTitle, languageHint, onClick = onOpenLanguage)
         }
-        item {
-            SettingsHubRow(Icons.Rounded.GraphicEq, stringResource(R.string.settings_playback_title), stringResource(R.string.settings_playback_hint), onClick = onOpenPlayback)
+        if (matches(playbackTitle, playbackHint)) item {
+            SettingsHubRow(Icons.Rounded.GraphicEq, playbackTitle, playbackHint, onClick = onOpenPlayback)
         }
-        item {
-            SettingsHubRow(Icons.Rounded.Hub, stringResource(R.string.settings_integrations), stringResource(R.string.settings_integrations_hint), onClick = onOpenIntegrations)
+        if (matches(integrationsTitle, integrationsHint)) item {
+            SettingsHubRow(Icons.Rounded.Hub, integrationsTitle, integrationsHint, onClick = onOpenIntegrations)
         }
-        item {
-            SettingsHubRow(Icons.Rounded.Shield, stringResource(R.string.settings_privacy_title), stringResource(R.string.settings_privacy_hint), onClick = onOpenPrivacy)
+        if (matches(privacyTitle, privacyHint)) item {
+            SettingsHubRow(Icons.Rounded.Shield, privacyTitle, privacyHint, onClick = onOpenPrivacy)
         }
-        item {
-            SettingsHubRow(Icons.Rounded.BugReport, stringResource(R.string.settings_diagnostics_title), stringResource(R.string.settings_diagnostics_hint), onClick = onOpenDiagnostics)
+        if (matches(diagnosticsTitle, diagnosticsHint)) item {
+            SettingsHubRow(Icons.Rounded.BugReport, diagnosticsTitle, diagnosticsHint, onClick = onOpenDiagnostics)
         }
-        item {
-            SettingsHubRow(Icons.Rounded.Info, stringResource(R.string.settings_about_title), stringResource(R.string.settings_about_hint), onClick = onOpenAbout)
+        if (matches(aboutTitle, aboutHint)) item {
+            SettingsHubRow(Icons.Rounded.Info, aboutTitle, aboutHint, onClick = onOpenAbout)
         }
         item {
             TextButton(
