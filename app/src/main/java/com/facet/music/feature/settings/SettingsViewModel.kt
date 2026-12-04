@@ -8,7 +8,11 @@ import com.facet.music.core.player.PlaybackCache
 import com.facet.music.core.spotify.SpotifyAuthState
 import com.facet.music.core.ui.theme.AppearanceProfile
 import com.facet.music.core.ui.theme.AppearanceProfileStore
+import com.facet.music.core.ui.theme.ThemeFamily
+import com.facet.music.core.ui.theme.ThemeProfile
+import com.facet.music.core.ui.theme.ThemeProfileStore
 import com.facet.music.core.ui.theme.applyProfile
+import com.facet.music.core.ui.theme.applyThemeProfile
 import com.facet.music.data.repository.AppSettings
 import com.facet.music.data.repository.SettingsRepository
 import com.facet.music.data.repository.SpotifyAuthRepository
@@ -29,6 +33,7 @@ class SettingsViewModel @Inject constructor(
     private val spotifyAuthRepository: SpotifyAuthRepository,
     private val playbackCache: PlaybackCache,
     private val profileStore: AppearanceProfileStore,
+    private val themeProfileStore: ThemeProfileStore,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
@@ -132,6 +137,33 @@ class SettingsViewModel @Inject constructor(
             if (themeMode != null) settingsRepository.setThemeMode(themeMode)
             settingsRepository.setAccentEnabled(false)
         }
+    }
+
+    fun applyAppTheme(theme: ThemeFamily) {
+        val current = settings.value
+        val currentTheme = ThemeFamily.fromName(current.appTheme)
+        if (currentTheme == theme) return
+        themeProfileStore.save(currentTheme, ThemeProfile.from(current))
+        val target = themeProfileStore.load(theme) ?: ThemeProfile.defaults(theme)
+        viewModelScope.launch {
+            settingsRepository.applyThemeProfile(target)
+            _studioFeedback.value = StudioFeedback.THEME_APPLIED
+        }
+    }
+
+    fun resetCurrentTheme() {
+        val current = settings.value
+        val theme = ThemeFamily.fromName(current.appTheme)
+        themeProfileStore.clear(theme)
+        val profile = ThemeProfile.defaults(theme)
+        viewModelScope.launch {
+            settingsRepository.applyThemeProfile(profile)
+            _studioFeedback.value = StudioFeedback.PROFILE_RESET
+        }
+    }
+
+    fun setGlassEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setGlassEnabled(enabled) }
     }
 
     fun setDockStyle(style: String) {        viewModelScope.launch { settingsRepository.setDockStyle(style) }
@@ -390,6 +422,7 @@ enum class StudioFeedback {
     PROFILE_IMPORTED,
     PROFILE_INVALID,
     PROFILE_RESET,
+    THEME_APPLIED,
     STYLE_SAVED,
     STYLE_APPLIED,
     STYLE_DELETED,

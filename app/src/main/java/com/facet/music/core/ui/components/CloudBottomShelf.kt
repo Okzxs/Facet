@@ -1,6 +1,7 @@
 package com.facet.music.core.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.facet.music.core.ui.theme.LocalFacetStyle
 import com.facet.music.core.ui.theme.Motion
+import com.facet.music.core.ui.theme.glassSurfaceColor
 import com.facet.music.data.model.Track
 import com.facet.music.navigation.BottomNavItem
 
@@ -53,8 +56,13 @@ fun CloudBottomShelf(
         } else {
             MaterialTheme.shapes.extraLarge
         },
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = glassSurfaceColor(MaterialTheme.colorScheme.surfaceContainerHigh),
         tonalElevation = 0.dp,
+        border = if (LocalFacetStyle.current.glassEnabled) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+        } else {
+            null
+        },
     ) {
         Column(
             modifier = Modifier

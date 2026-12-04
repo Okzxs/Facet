@@ -150,6 +150,7 @@ import com.facet.music.feature.player.EqualizerSheet
 import com.facet.music.feature.player.LyricsProviderSheet
 import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.cloudPress
+import com.facet.music.core.ui.theme.glassSurfaceColor
 import com.facet.music.core.ui.theme.PillShape
 import com.facet.music.core.ui.theme.bestContentColor
 import com.facet.music.core.ui.theme.contrastContentColor
@@ -384,7 +385,7 @@ fun PlayerScreen(
         label = "lyricsBackdrop",
     )
 
-    val surfaceColor = playerColors.surfaceContainerHigh
+    val surfaceColor = glassSurfaceColor(playerColors.surfaceContainerHigh)
     val notePainter = rememberVectorPainter(Icons.Rounded.MusicNote)
     val placeholderPainter = remember(surfaceColor) { ColorPainter(surfaceColor) }
 

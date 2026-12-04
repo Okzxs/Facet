@@ -272,6 +272,14 @@ fun SettingsScreen(
                     .verticalScroll(settingsScroll),
             ) {
                 CloudSettingsQuickGrid(
+                    supportModifier = Modifier.settingsAnchor(ANCHOR_SUPPORT, anchorPositions),
+                    onSupport = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL)),
+                            )
+                        }
+                    },
                     onAppearance = { pendingAnchor = ANCHOR_APPEARANCE },
                     onLanguage = { pendingAnchor = ANCHOR_LANGUAGE },
                     onIntegrations = { pendingAnchor = ANCHOR_INTEGRATIONS },
@@ -553,42 +561,6 @@ fun SettingsScreen(
                 onCheckedChange = viewModel::setAnalyticsEnabled,
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .settingsAnchor(ANCHOR_SUPPORT, anchorPositions)
-                    .clickable {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL)),
-                            )
-                        }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Favorite,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_support_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(R.string.settings_support_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
             Spacer(Modifier.height(32.dp))
 
             Text(
@@ -864,6 +836,8 @@ internal fun paletteLabel(palette: com.facet.music.core.ui.theme.FacetPalette): 
 
 @Composable
 private fun CloudSettingsQuickGrid(
+    supportModifier: Modifier,
+    onSupport: () -> Unit,
     onAppearance: () -> Unit,
     onLanguage: () -> Unit,
     onIntegrations: () -> Unit,
@@ -872,98 +846,108 @@ private fun CloudSettingsQuickGrid(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CloudSettingsTile(
-                icon = Icons.Rounded.Palette,
-                title = stringResource(R.string.settings_appearance),
-                subtitle = stringResource(R.string.settings_theme_hint),
-                onClick = onAppearance,
-                modifier = Modifier.weight(1f),
-            )
-            CloudSettingsTile(
-                icon = Icons.Rounded.Translate,
-                title = stringResource(R.string.settings_language_section),
-                subtitle = stringResource(R.string.settings_language_hint),
-                onClick = onLanguage,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CloudSettingsTile(
-                icon = Icons.Rounded.Hub,
-                title = stringResource(R.string.settings_integrations),
-                subtitle = "Spotify, YouTube, SoundCloud",
-                onClick = onIntegrations,
-                modifier = Modifier.weight(1f),
-            )
-            CloudSettingsTile(
-                icon = Icons.Rounded.GraphicEq,
-                title = stringResource(R.string.settings_background_section),
-                subtitle = stringResource(R.string.settings_focus_resume_title),
-                onClick = onPlayback,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        SettingsQuickRow(
+            icon = Icons.Rounded.Favorite,
+            title = stringResource(R.string.settings_support_title),
+            subtitle = stringResource(R.string.settings_support_hint),
+            onClick = onSupport,
+            highlighted = true,
+            modifier = supportModifier,
+        )
+        SettingsQuickRow(
+            icon = Icons.Rounded.Palette,
+            title = stringResource(R.string.settings_appearance),
+            subtitle = stringResource(R.string.settings_theme_hint),
+            onClick = onAppearance,
+        )
+        SettingsQuickRow(
+            icon = Icons.Rounded.Translate,
+            title = stringResource(R.string.settings_language_section),
+            subtitle = stringResource(R.string.settings_language_hint),
+            onClick = onLanguage,
+        )
+        SettingsQuickRow(
+            icon = Icons.Rounded.Hub,
+            title = stringResource(R.string.settings_integrations),
+            subtitle = "Spotify, YouTube, SoundCloud",
+            onClick = onIntegrations,
+        )
+        SettingsQuickRow(
+            icon = Icons.Rounded.GraphicEq,
+            title = stringResource(R.string.settings_background_section),
+            subtitle = stringResource(R.string.settings_focus_resume_title),
+            onClick = onPlayback,
+        )
     }
 }
 
 @Composable
-private fun CloudSettingsTile(
+private fun SettingsQuickRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    highlighted: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
+    Row(
         modifier = modifier
-            .height(124.dp)
-            .cloudPress(interactionSource),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(
+                    if (highlighted) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Surface(
-                modifier = Modifier.size(38.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (highlighted) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(21.dp),
+            )
         }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

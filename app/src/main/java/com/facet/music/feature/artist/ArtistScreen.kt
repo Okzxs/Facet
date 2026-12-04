@@ -694,23 +694,9 @@ private fun PopularSection(
         modifier = Modifier.padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val featured = tracks.take(2)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            featured.forEachIndexed { index, track ->
-                PopularBentoCard(
-                    position = index + 1,
-                    track = track,
-                    isCurrent = track.id == currentTrackId,
-                    isPaused = track.id == currentTrackId && !isPlaying,
-                    onClick = { onTrackClick(track) },
-                    onArtistClick = { onArtistClick(track) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        tracks.drop(2).forEachIndexed { index, track ->
+        tracks.forEachIndexed { index, track ->
             PopularTrackRow(
-                position = index + 3,
+                position = index + 1,
                 track = track,
                 isPlaying = track.id == currentTrackId,
                 isPaused = track.id == currentTrackId && !isPlaying,

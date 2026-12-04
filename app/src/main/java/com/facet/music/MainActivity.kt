@@ -143,6 +143,8 @@ class MainActivity : ComponentActivity() {
                 amoledBlack = settings.amoledBlack,
                 shapeStyle = com.facet.music.core.ui.theme.FacetShapeStyle.fromName(settings.shapeStyle),
                 textScale = settings.textScale,
+                appTheme = com.facet.music.core.ui.theme.ThemeFamily.fromName(settings.appTheme),
+                glassEnabled = settings.glassEnabled,
             ) {
                 val context = LocalContext.current
                 LaunchedEffect(Unit) {

@@ -11,6 +11,8 @@ data class AppearanceProfile(
     val schemaVersion: Int = SCHEMA_VERSION,
     val themeMode: String = ThemeMode.SYSTEM.name,
     val paletteMode: String = "SIGNATURE",
+    val appTheme: String = "CLOUD",
+    val glassEnabled: Boolean = false,
     val customAccentColor: Int? = null,
     val accentEnabled: Boolean = false,
     val amoledBlack: Boolean = false,
@@ -51,6 +53,7 @@ data class AppearanceProfile(
             ?: ThemeMode.SYSTEM.name,
         paletteMode = paletteMode.takeIf { it in FacetPalette.entries.map(FacetPalette::name) }
             ?: "SIGNATURE",
+        appTheme = appTheme.takeIf { it in AppSettings.APP_THEMES } ?: "CLOUD",
         textScale = textScale.coerceIn(0.85f, 1.3f),
         shapeStyle = shapeStyle.takeIf { it in FacetShapeStyle.entries.map(FacetShapeStyle::name) }
             ?: "DEFAULT",
@@ -90,7 +93,7 @@ data class AppearanceProfile(
             ?: "MEDIUM",
         libraryPlaylistLayout = libraryPlaylistLayout
             .takeIf { it in AppSettings.LIBRARY_LAYOUTS }
-            ?: AppSettings.LIBRARY_GRID,
+            ?: AppSettings.LIBRARY_LIST,
         eqCustomBands = eqCustomBands
             .takeIf { it.size == AppSettings.DEFAULT_EQ_BANDS.size }
             ?.map { it.coerceIn(AppSettings.EQ_MIN_DB, AppSettings.EQ_MAX_DB) }
@@ -111,6 +114,8 @@ data class AppearanceProfile(
         fun from(settings: AppSettings): AppearanceProfile = AppearanceProfile(
             themeMode = settings.themeMode.name,
             paletteMode = settings.paletteMode,
+            appTheme = settings.appTheme,
+            glassEnabled = settings.glassEnabled,
             customAccentColor = settings.customAccentColor,
             accentEnabled = settings.accentEnabled,
             amoledBlack = settings.amoledBlack,
@@ -157,6 +162,8 @@ suspend fun SettingsRepository.applyProfile(profile: AppearanceProfile) {
         ThemeMode.entries.firstOrNull { it.name == safe.themeMode } ?: ThemeMode.SYSTEM,
     )
     setPaletteMode(safe.paletteMode)
+    setAppTheme(safe.appTheme)
+    setGlassEnabled(safe.glassEnabled)
     setCustomAccentColor(safe.customAccentColor)
     setAccentEnabled(safe.accentEnabled)
     setAmoledBlack(safe.amoledBlack)
