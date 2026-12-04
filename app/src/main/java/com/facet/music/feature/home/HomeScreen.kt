@@ -91,6 +91,8 @@ import coil3.request.crossfade
 import com.facet.music.R
 import com.facet.music.core.home.SmartCollections
 import com.facet.music.core.ui.theme.CloudReveal
+import com.facet.music.core.ui.theme.LocalFacetStyle
+import com.facet.music.core.ui.theme.ThemeFamily
 import com.facet.music.core.ui.theme.cloudPress
 import com.facet.music.core.ui.theme.cloudCardMotion
 import com.facet.music.data.model.Track
@@ -131,8 +133,17 @@ fun HomeScreen(
             excludeIds = freshLikes.map { it.id }.toSet(),
         )
     }
+    val family = LocalFacetStyle.current.family
+    val visibleSections = remember(sections, family) {
+        if (family == ThemeFamily.FLOW) {
+            sections.filterNot { it == AppSettings.SECTION_HERO }
+        } else {
+            sections
+        }
+    }
+
     val orderedSections = remember(
-        sections,
+        visibleSections,
         heroTrack,
         showWavePromo,
         uiState.newReleases,
@@ -143,7 +154,7 @@ fun HomeScreen(
         freshLikes,
         forgotten,
     ) {
-        sections.filter { section ->
+        visibleSections.filter { section ->
             section != AppSettings.SECTION_WAVE && when (section) {
                 AppSettings.SECTION_HERO -> heroTrack != null
                 AppSettings.SECTION_NEW_RELEASES -> uiState.newReleases.isNotEmpty()
@@ -183,16 +194,31 @@ fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(HomeGap),
         ) {
-            item(key = "cloud_header") {
-                CloudReveal(index = 0) {
-                    CloudHomeHeader(onSettingsClick = onSettingsClick)
+            if (family == ThemeFamily.FLOW) {
+                item(key = "flow_header") {
+                    CloudReveal(index = 0) {
+                        FlowHomeHeader(
+                            track = heroTrack,
+                            queue = recentTracks,
+                            onTrackClick = onTrackClick,
+                            onSettingsClick = onSettingsClick,
+                            onWaveClick = onWaveClick,
+                            showWave = showWavePromo,
+                        )
+                    }
                 }
-            }
+            } else {
+                item(key = "cloud_header") {
+                    CloudReveal(index = 0) {
+                        CloudHomeHeader(onSettingsClick = onSettingsClick)
+                    }
+                }
 
-            if (showWavePromo) {
-                item(key = "wave_hero") {
-                    CloudReveal(index = 1) {
-                        CloudWaveHero(onClick = onWaveClick)
+                if (showWavePromo && family != ThemeFamily.CLASSIC) {
+                    item(key = "wave_hero") {
+                        CloudReveal(index = 1) {
+                            CloudWaveHero(onClick = onWaveClick)
+                        }
                     }
                 }
             }
@@ -277,6 +303,142 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowHomeHeader(
+    track: Track?,
+    queue: List<Track>,
+    onTrackClick: (Track, List<Track>) -> Unit,
+    onSettingsClick: () -> Unit,
+    onWaveClick: () -> Unit,
+    showWave: Boolean,
+) {
+    val configuration = LocalConfiguration.current
+    val locale = remember(configuration) { configuration.locales[0] }
+    val dateLabel = remember(locale) {
+        SimpleDateFormat("EEEE, d MMMM", locale)
+            .format(Date())
+            .replaceFirstChar { it.uppercase(locale) }
+    }
+    var greetingRes = R.string.home_greeting_evening
+    when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+        in 5..11 -> greetingRes = R.string.home_greeting_morning
+        in 12..17 -> greetingRes = R.string.home_greeting_day
+        in 18..22 -> greetingRes = R.string.home_greeting_evening
+        else -> greetingRes = R.string.home_greeting_night
+    }
+    val greeting = stringResource(greetingRes)
+
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "FACET",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 2.4.sp,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .width(26.dp)
+                    .height(1.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = dateLabel.uppercase(locale),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.weight(1f))
+            FilledTonalIconButton(
+                onClick = onSettingsClick,
+                modifier = Modifier.size(44.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = stringResource(R.string.home_settings_cd),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = greeting,
+            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Normal),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (track != null) {
+            Spacer(Modifier.height(14.dp))
+            CloudContinueCard(
+                track = track,
+                queue = queue,
+                onClick = { onTrackClick(track, queue) },
+                compact = true,
+            )
+        }
+        if (showWave) {
+            Spacer(Modifier.height(10.dp))
+            FlowWaveRow(onClick = onWaveClick)
+        }
+    }
+}
+
+@Composable
+private fun FlowWaveRow(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Waves,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_wave_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.home_wave_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FilledIconButton(
+                onClick = onClick,
+                modifier = Modifier.size(38.dp),
+                shape = CircleShape,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
