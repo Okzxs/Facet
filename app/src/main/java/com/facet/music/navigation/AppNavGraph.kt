@@ -25,7 +25,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -95,7 +99,7 @@ import com.facet.music.feature.wave.WaveScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavGraph(
     settings: AppSettings,
@@ -204,6 +208,7 @@ fun AppNavGraph(
     val scope = rememberCoroutineScope()
 
     val playerSwipe = remember { PlayerSwipeState(scope) }
+    val flowSheet = LocalFacetStyle.current.family == ThemeFamily.FLOW
 
     val playerVisibleState = remember { MutableTransitionState(false) }
     SideEffect { playerVisibleState.targetState = isPlayerOpen }
@@ -517,7 +522,6 @@ fun AppNavGraph(
                     )
                 }
 
-                val flowSheet = LocalFacetStyle.current.family == ThemeFamily.FLOW
                 val playerEnter = if (flowSheet) {
                     slideInVertically(
                         animationSpec = spring(stiffness = 1500f, dampingRatio = 0.5f),
@@ -540,6 +544,36 @@ fun AppNavGraph(
                         ),
                     )
                 }
+                if (flowSheet) {
+                    if (isPlayerOpen) {
+                        ModalBottomSheet(
+                            onDismissRequest = { isPlayerOpen = false },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                            dragHandle = { BottomSheetDefaults.DragHandle() },
+                            containerColor = MaterialTheme.colorScheme.background,
+                            contentColor = MaterialTheme.colorScheme.onBackground,
+                        ) {
+                            PlayerScreen(
+                                onBack = { isPlayerOpen = false },
+                                onFindOnYouTube = { track ->
+                                    playerViewModel.findOnYouTube(track)
+                                    isPlayerOpen = false
+                                    navController.navigate(Screen.Search.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onArtistClick = { track ->
+                                    isPlayerOpen = false
+                                    openArtist(track)
+                                },
+                                viewModel = playerViewModel,
+                                swipeState = playerSwipe,
+                            )
+                        }
+                    }
+                } else {
                 AnimatedVisibility(
                     visibleState = playerVisibleState,
                     enter = playerEnter,
@@ -592,11 +626,12 @@ fun AppNavGraph(
                         swipeState = playerSwipe,
                     )
                 }
+                }
             }
         }
     }
 
-    PredictiveBackHandler(enabled = isPlayerOpen) { progressFlow ->
+    PredictiveBackHandler(enabled = isPlayerOpen && !flowSheet) { progressFlow ->
         playerSwipe.beginDrag()
         try {
             progressFlow.collect { event ->
