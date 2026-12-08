@@ -2,11 +2,12 @@
 
 package com.facet.music.feature.home
 
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -45,13 +45,13 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Waves
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,35 +66,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.facet.music.R
 import com.facet.music.core.home.SmartCollections
 import com.facet.music.core.ui.theme.CloudReveal
 import com.facet.music.core.ui.theme.LocalFacetStyle
 import com.facet.music.core.ui.theme.ThemeFamily
 import com.facet.music.core.ui.theme.cloudPress
-import com.facet.music.core.ui.theme.cloudCardMotion
 import com.facet.music.data.model.Track
 import com.facet.music.data.repository.AppSettings
 import com.facet.music.data.source.external.DeezerRelease
@@ -106,8 +102,9 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val HomePadding = 16.dp
-private val HomeGap = 20.dp
+private val HomeGutter = 16.dp
+private val HomeSectionGap = 24.dp
+private const val CHART_PAGE_SIZE = 4
 
 @Composable
 fun HomeScreen(
@@ -133,22 +130,22 @@ fun HomeScreen(
             excludeIds = freshLikes.map { it.id }.toSet(),
         )
     }
-    val facetStyle = LocalFacetStyle.current
-    val family = facetStyle.family
-    val densityGap = (HomeGap.value * facetStyle.densityScale).dp
-    val densityTop = (20f * facetStyle.densityScale).dp
-    val visibleSections = remember(sections, family) {
-        if (family == ThemeFamily.FLOW) {
-            sections.filterNot { it == AppSettings.SECTION_HERO }
-        } else {
-            sections
-        }
+    val quickPickTracks = remember(recentTracks, uiState.likedTracks, uiState.recommendations) {
+        val combined = LinkedHashMap<String, Track>()
+        recentTracks.forEach { combined.putIfAbsent(it.id, it) }
+        uiState.likedTracks.take(4).forEach { combined.putIfAbsent(it.id, it) }
+        uiState.recommendations.take(4).forEach { combined.putIfAbsent(it.id, it) }
+        combined.values.take(6).toList()
     }
 
+    val facetStyle = LocalFacetStyle.current
+    val family = facetStyle.family
+    val densityGap = (HomeSectionGap.value * facetStyle.densityScale).dp
+    val topPadding = (12f * facetStyle.densityScale).dp
+
     val orderedSections = remember(
-        visibleSections,
+        sections,
         heroTrack,
-        showWavePromo,
         uiState.newReleases,
         uiState.charts,
         uiState.genreSections,
@@ -156,20 +153,22 @@ fun HomeScreen(
         uiState.memories,
         freshLikes,
         forgotten,
+        uiState.recommendations,
     ) {
-        visibleSections.filter { section ->
-            section != AppSettings.SECTION_WAVE && when (section) {
-                AppSettings.SECTION_HERO -> heroTrack != null
-                AppSettings.SECTION_NEW_RELEASES -> uiState.newReleases.isNotEmpty()
-                AppSettings.SECTION_CHARTS -> uiState.charts.isNotEmpty()
-                AppSettings.SECTION_GENRES -> uiState.genreSections.isNotEmpty()
-                AppSettings.SECTION_RECOMMENDATIONS -> uiState.recommendations.isNotEmpty()
-                AppSettings.SECTION_RECENT -> recentTracks.isNotEmpty()
-                AppSettings.SECTION_MEMORIES -> uiState.memories.isNotEmpty()
-                AppSettings.SECTION_FRESH_LIKES -> freshLikes.isNotEmpty()
-                AppSettings.SECTION_FORGOTTEN -> forgotten.isNotEmpty()
-                else -> false
-            }
+        sections.filter { section ->
+            section != AppSettings.SECTION_WAVE &&
+                section != AppSettings.SECTION_HERO &&
+                when (section) {
+                    AppSettings.SECTION_NEW_RELEASES -> uiState.newReleases.isNotEmpty()
+                    AppSettings.SECTION_CHARTS -> uiState.charts.isNotEmpty()
+                    AppSettings.SECTION_GENRES -> uiState.genreSections.isNotEmpty()
+                    AppSettings.SECTION_RECOMMENDATIONS -> uiState.recommendations.isNotEmpty()
+                    AppSettings.SECTION_RECENT -> recentTracks.isNotEmpty()
+                    AppSettings.SECTION_MEMORIES -> uiState.memories.isNotEmpty()
+                    AppSettings.SECTION_FRESH_LIKES -> freshLikes.isNotEmpty()
+                    AppSettings.SECTION_FORGOTTEN -> forgotten.isNotEmpty()
+                    else -> false
+                }
         }
     }
     val homeListState = rememberLazyListState()
@@ -178,130 +177,134 @@ fun HomeScreen(
         viewModel.openPlayer.collect { (track, queue) -> onTrackClick(track, queue) }
     }
 
+    val primaryGlow = MaterialTheme.colorScheme.primary
+    val bg = MaterialTheme.colorScheme.background
+
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = viewModel::refresh,
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .background(bg),
     ) {
-        LazyColumn(
-            state = homeListState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = HomePadding,
-                end = HomePadding,
-                top = densityTop,
-                bottom = 24.dp + LocalBottomDockHeight.current,
-            ),
-            verticalArrangement = Arrangement.spacedBy(densityGap),
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             if (family == ThemeFamily.FLOW) {
-                item(key = "flow_header") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to primaryGlow.copy(alpha = 0.13f),
+                                    0.6f to primaryGlow.copy(alpha = 0.04f),
+                                    1.0f to Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+            }
+
+            LazyColumn(
+                state = homeListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+                contentPadding = PaddingValues(
+                    top = topPadding,
+                    bottom = 28.dp + LocalBottomDockHeight.current,
+                ),
+                verticalArrangement = Arrangement.spacedBy(densityGap),
+            ) {
+                item(key = "home_header") {
                     CloudReveal(index = 0) {
-                        FlowHomeHeader(
-                            track = heroTrack,
-                            queue = recentTracks,
-                            onTrackClick = onTrackClick,
+                        HomeTopHeader(
+                            family = family,
                             onSettingsClick = onSettingsClick,
-                            onWaveClick = onWaveClick,
-                            showWave = showWavePromo,
+                            modifier = Modifier.padding(horizontal = HomeGutter),
                         )
                     }
                 }
-            } else {
-                item(key = "cloud_header") {
-                    CloudReveal(index = 0) {
-                        CloudHomeHeader(onSettingsClick = onSettingsClick)
+
+                if (quickPickTracks.isNotEmpty()) {
+                    item(key = "home_quick_picks") {
+                        QuickPickGrid(
+                            tracks = quickPickTracks,
+                            family = family,
+                            onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
+                            modifier = Modifier.padding(horizontal = HomeGutter),
+                        )
                     }
                 }
 
-                if (showWavePromo && family != ThemeFamily.CLASSIC) {
-                    item(key = "wave_hero") {
-                        CloudReveal(index = 1) {
-                            CloudWaveHero(onClick = onWaveClick)
-                        }
+                if (showWavePromo) {
+                    item(key = "home_wave_card") {
+                        WavePromoBanner(
+                            family = family,
+                            onClick = onWaveClick,
+                            modifier = Modifier.padding(horizontal = HomeGutter),
+                        )
                     }
                 }
-            }
 
-            orderedSections.forEachIndexed { index, section ->
-                item(key = "cloud_section_$section") {
-                    androidx.compose.runtime.key(section) {
+                orderedSections.forEach { section ->
+                    item(key = "home_section_$section") {
                         when (section) {
-                            AppSettings.SECTION_HERO -> heroTrack?.let { track ->
-                                CloudContinueCard(
-                                    track = track,
-                                    queue = recentTracks,
-                                    onClick = { onTrackClick(track, recentTracks) },
-                                    compact = heroStyle == AppSettings.HERO_MINIMAL,
-                                )
-                            }
-
-                            AppSettings.SECTION_CHARTS -> CloudChartsBlock(
-                                tracks = uiState.charts,
-                                isLoading = uiState.isExtrasLoading,
-                                onTrackClick = onTrackClick,
-                                index = index + 1,
-                                listState = homeListState,
-                                sectionKey = section,
-                            )
-
-                            AppSettings.SECTION_NEW_RELEASES -> CloudReleasesBlock(
-                                releases = uiState.newReleases,
-                                isLoading = uiState.isExtrasLoading,
-                                onClick = viewModel::playRelease,
-                                index = index + 1,
-                                listState = homeListState,
-                                sectionKey = section,
-                            )
-
-                            AppSettings.SECTION_GENRES -> CloudGenresBlock(
-                                sections = uiState.genreSections,
-                                onTrackClick = onTrackClick,
-                                index = index + 1,
-                            )
-
-                            AppSettings.SECTION_RECOMMENDATIONS -> CloudRecommendationsBlock(
+                            AppSettings.SECTION_RECOMMENDATIONS -> HomeRecommendationsShelf(
                                 tracks = uiState.recommendations,
                                 isLoading = uiState.isRecommendationsLoading,
                                 error = uiState.recommendationsError,
+                                family = family,
                                 onTrackClick = onTrackClick,
                                 onRetry = viewModel::refresh,
-                                index = index + 1,
                             )
 
-                            AppSettings.SECTION_RECENT -> CloudTracksBlock(
+                            AppSettings.SECTION_CHARTS -> HomeChartsPager(
+                                tracks = uiState.charts,
+                                isLoading = uiState.isExtrasLoading,
+                                family = family,
+                                onTrackClick = onTrackClick,
+                            )
+
+                            AppSettings.SECTION_NEW_RELEASES -> HomeReleasesShelf(
+                                releases = uiState.newReleases,
+                                isLoading = uiState.isExtrasLoading,
+                                family = family,
+                                onClick = viewModel::playRelease,
+                            )
+
+                            AppSettings.SECTION_GENRES -> HomeGenreChipsRow(
+                                sections = uiState.genreSections,
+                                family = family,
+                                onTrackClick = onTrackClick,
+                            )
+
+                            AppSettings.SECTION_RECENT -> HomeTracksShelf(
                                 title = stringResource(R.string.home_recent),
                                 tracks = recentTracks,
+                                family = family,
                                 onTrackClick = onTrackClick,
-                                index = index + 1,
-                                sectionKey = section,
                             )
 
-                            AppSettings.SECTION_MEMORIES -> CloudTracksBlock(
-                                title = stringResource(R.string.home_memories),
-                                tracks = uiState.memories.map { it.track },
-                                onTrackClick = onTrackClick,
-                                index = index + 1,
-                                sectionKey = section,
-                            )
-
-                            AppSettings.SECTION_FRESH_LIKES -> CloudTracksBlock(
+                            AppSettings.SECTION_FRESH_LIKES -> HomeTracksShelf(
                                 title = stringResource(R.string.home_fresh_likes),
                                 tracks = freshLikes,
+                                family = family,
                                 onTrackClick = onTrackClick,
-                                index = index + 1,
-                                sectionKey = section,
                             )
 
-                            AppSettings.SECTION_FORGOTTEN -> CloudTracksBlock(
+                            AppSettings.SECTION_FORGOTTEN -> HomeTracksShelf(
                                 title = stringResource(R.string.home_forgotten),
                                 tracks = forgotten,
+                                family = family,
                                 onTrackClick = onTrackClick,
-                                index = index + 1,
-                                sectionKey = section,
+                            )
+
+                            AppSettings.SECTION_MEMORIES -> HomeTracksShelf(
+                                title = stringResource(R.string.home_memories),
+                                tracks = uiState.memories.map { it.track },
+                                family = family,
+                                onTrackClick = onTrackClick,
                             )
                         }
                     }
@@ -312,143 +315,11 @@ fun HomeScreen(
 }
 
 @Composable
-private fun FlowHomeHeader(
-    track: Track?,
-    queue: List<Track>,
-    onTrackClick: (Track, List<Track>) -> Unit,
+private fun HomeTopHeader(
+    family: ThemeFamily,
     onSettingsClick: () -> Unit,
-    onWaveClick: () -> Unit,
-    showWave: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    val configuration = LocalConfiguration.current
-    val locale = remember(configuration) { configuration.locales[0] }
-    val dateLabel = remember(locale) {
-        SimpleDateFormat("EEEE, d MMMM", locale)
-            .format(Date())
-            .replaceFirstChar { it.uppercase(locale) }
-    }
-    var greetingRes = R.string.home_greeting_evening
-    when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-        in 5..11 -> greetingRes = R.string.home_greeting_morning
-        in 12..17 -> greetingRes = R.string.home_greeting_day
-        in 18..22 -> greetingRes = R.string.home_greeting_evening
-        else -> greetingRes = R.string.home_greeting_night
-    }
-    val greeting = stringResource(greetingRes)
-
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "FACET",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 2.4.sp,
-                ),
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(12.dp))
-            Box(
-                modifier = Modifier
-                    .width(26.dp)
-                    .height(1.dp)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = dateLabel.uppercase(locale),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.weight(1f))
-            FilledTonalIconButton(
-                onClick = onSettingsClick,
-                modifier = Modifier.size(44.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = stringResource(R.string.home_settings_cd),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = greeting,
-            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Normal),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (track != null) {
-            Spacer(Modifier.height(14.dp))
-            CloudContinueCard(
-                track = track,
-                queue = queue,
-                onClick = { onTrackClick(track, queue) },
-                compact = true,
-            )
-        }
-        if (showWave) {
-            Spacer(Modifier.height(10.dp))
-            FlowWaveRow(onClick = onWaveClick)
-        }
-    }
-}
-
-@Composable
-private fun FlowWaveRow(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Waves,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.home_wave_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.home_wave_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FilledIconButton(
-                onClick = onClick,
-                modifier = Modifier.size(38.dp),
-                shape = CircleShape,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CloudHomeHeader(onSettingsClick: () -> Unit) {
     val configuration = LocalConfiguration.current
     val locale = remember(configuration) { configuration.locales[0] }
     val dateLabel = remember(locale) {
@@ -465,117 +336,262 @@ private fun CloudHomeHeader(onSettingsClick: () -> Unit) {
         },
     )
 
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "FACET",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 2.4.sp,
+                text = if (family == ThemeFamily.CLASSIC) {
+                    stringResource(R.string.nav_home)
+                } else {
+                    greeting
+                },
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
                 ),
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(12.dp))
-            Box(
-                modifier = Modifier
-                    .width(28.dp)
-                    .height(1.dp)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = dateLabel.uppercase(locale),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.weight(1f))
-            FilledTonalIconButton(
+            if (family != ThemeFamily.CLASSIC) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = dateLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        if (family == ThemeFamily.CLASSIC) {
+            IconButton(
                 onClick = onSettingsClick,
-                modifier = Modifier.size(48.dp),
-                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.size(44.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Settings,
                     contentDescription = stringResource(R.string.home_settings_cd),
-                    modifier = Modifier.size(21.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        } else {
+            FilledTonalIconButton(
+                onClick = onSettingsClick,
+                modifier = Modifier.size(44.dp),
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = stringResource(R.string.home_settings_cd),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = greeting,
-            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Normal),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
 @Composable
-private fun CloudWaveHero(onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
+private fun QuickPickGrid(
+    tracks: List<Track>,
+    family: ThemeFamily,
+    onTrackClick: (Track) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rows = remember(tracks) { tracks.chunked(2) }
+    val cardShape = when (family) {
+        ThemeFamily.CLASSIC -> RoundedCornerShape(12.dp)
+        ThemeFamily.CLOUD -> RoundedCornerShape(16.dp)
+        ThemeFamily.FLOW -> RoundedCornerShape(18.dp)
+    }
+    val artShape = when (family) {
+        ThemeFamily.CLASSIC -> RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
+        ThemeFamily.CLOUD -> RoundedCornerShape(12.dp)
+        ThemeFamily.FLOW -> RoundedCornerShape(14.dp)
+    }
+    val containerColor = when (family) {
+        ThemeFamily.FLOW -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val border = if (family == ThemeFamily.FLOW) {
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f))
+    } else {
+        null
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        rows.forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pair.forEach { track ->
+                    val interaction = remember { MutableInteractionSource() }
+                    Surface(
+                        onClick = { onTrackClick(track) },
+                        interactionSource = interaction,
+                        shape = cardShape,
+                        color = containerColor,
+                        border = border,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(58.dp)
+                            .cloudPress(interaction),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    start = if (family == ThemeFamily.CLASSIC) 0.dp else 6.dp,
+                                    end = 10.dp,
+                                    top = if (family == ThemeFamily.CLASSIC) 0.dp else 6.dp,
+                                    bottom = if (family == ThemeFamily.CLASSIC) 0.dp else 6.dp,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            HomeArtwork(
+                                url = track.artworkUrl,
+                                modifier = Modifier.size(if (family == ThemeFamily.CLASSIC) 58.dp else 46.dp),
+                                shape = artShape,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = track.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (pair.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WavePromoBanner(
+    family: ThemeFamily,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = when (family) {
+        ThemeFamily.CLASSIC -> RoundedCornerShape(16.dp)
+        ThemeFamily.CLOUD -> RoundedCornerShape(24.dp)
+        ThemeFamily.FLOW -> RoundedCornerShape(26.dp)
+    }
+    val containerColor = when (family) {
+        ThemeFamily.CLASSIC -> MaterialTheme.colorScheme.secondaryContainer
+        ThemeFamily.CLOUD -> MaterialTheme.colorScheme.primaryContainer
+        ThemeFamily.FLOW -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val contentColor = when (family) {
+        ThemeFamily.CLASSIC -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val waveTint = MaterialTheme.colorScheme.primary.copy(
+        alpha = if (family == ThemeFamily.CLASSIC) 0.10f else 0.18f,
+    )
+
     Surface(
         onClick = onClick,
-        interactionSource = interactionSource,
-        modifier = Modifier
+        interactionSource = interaction,
+        shape = shape,
+        color = containerColor,
+        border = if (family == ThemeFamily.FLOW) {
+            BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+        } else {
+            null
+        },
+        modifier = modifier
             .fillMaxWidth()
-            .height(132.dp)
-            .cloudPress(interactionSource),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        tonalElevation = 0.dp,
+            .height(84.dp)
+            .cloudPress(interaction),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            WavePattern(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+            WaveContourBackdrop(
+                color = waveTint,
                 modifier = Modifier.matchParentSize(),
             )
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Waves,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    FilledIconButton(
-                        onClick = onClick,
-                        modifier = Modifier.size(42.dp),
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            contentColor = MaterialTheme.colorScheme.primaryContainer,
-                        ),
-                    ) {
+                Surface(
+                    shape = CircleShape,
+                    color = contentColor.copy(alpha = 0.12f),
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(R.string.home_wave_title),
+                            imageVector = Icons.Rounded.Waves,
+                            contentDescription = null,
+                            tint = contentColor,
                             modifier = Modifier.size(22.dp),
                         )
                     }
                 }
-                Column {
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.home_wave_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = contentColor,
+                        maxLines = 1,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = stringResource(R.string.home_wave_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                        color = contentColor.copy(alpha = 0.78f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                FilledIconButton(
+                    onClick = onClick,
+                    modifier = Modifier.size(40.dp),
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = contentColor,
+                        contentColor = containerColor,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(R.string.home_wave_title),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -584,75 +600,144 @@ private fun CloudWaveHero(onClick: () -> Unit) {
 }
 
 @Composable
-private fun WavePattern(color: Color, modifier: Modifier = Modifier) {
+private fun WaveContourBackdrop(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
-        val base = size.height * 0.58f
-        val amplitude = size.height * 0.11f
-        repeat(3) { wave ->
+        val base = size.height * 0.56f
+        val amplitude = size.height * 0.16f
+        val strokeWidth = 2.dp.toPx()
+        repeat(3) { layer ->
             val path = Path()
-            val step = 12f
+            val step = 10f
             var x = 0f
-            while (x <= size.width) {
-                val y = base + wave * 26.dp.toPx() +
-                    sin((x / size.width) * PI * 3.2 + wave * 1.1).toFloat() * amplitude
+            while (x <= size.width + step) {
+                val y = base + (layer - 1) * 14.dp.toPx() +
+                    sin((x / size.width) * PI * 3.0 + layer * 1.15).toFloat() * amplitude
                 if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
                 x += step
             }
             drawPath(
                 path = path,
                 color = color,
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
             )
         }
     }
 }
 
 @Composable
-private fun CloudContinueCard(
-    track: Track,
-    queue: List<Track>,
-    onClick: () -> Unit,
-    compact: Boolean,
+private fun HomeSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val height = if (compact) 96.dp else 108.dp
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        modifier = Modifier
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
             .fillMaxWidth()
-            .height(height)
-            .cloudPress(interactionSource),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CloudArtwork(
-                url = track.artworkUrl,
-                modifier = Modifier.size(if (compact) 58.dp else 62.dp),
-                shape = MaterialTheme.shapes.large,
+            .padding(horizontal = HomeGutter),
+    )
+}
+
+@Composable
+private fun HomeRecommendationsShelf(
+    tracks: List<Track>,
+    isLoading: Boolean,
+    error: String?,
+    family: ThemeFamily,
+    onTrackClick: (Track, List<Track>) -> Unit,
+    onRetry: () -> Unit,
+) {
+    Column {
+        HomeSectionTitle(title = stringResource(R.string.home_for_you))
+        Spacer(Modifier.height(12.dp))
+        when {
+            tracks.isNotEmpty() -> HomeArtworkTrackRow(
+                tracks = tracks,
+                family = family,
+                onTrackClick = onTrackClick,
             )
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.home_continue),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+            isLoading -> HomeSkeletonRow()
+            else -> HomeMessageCard(
+                title = stringResource(
+                    if (error != null) R.string.home_recs_error else R.string.home_recs_empty,
+                ),
+                message = error ?: stringResource(R.string.home_recs_empty_hint),
+                actionLabel = stringResource(
+                    if (error != null) R.string.home_retry else R.string.home_refresh,
+                ),
+                onAction = onRetry,
+                modifier = Modifier.padding(horizontal = HomeGutter),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeTracksShelf(
+    title: String,
+    tracks: List<Track>,
+    family: ThemeFamily,
+    onTrackClick: (Track, List<Track>) -> Unit,
+) {
+    if (tracks.isEmpty()) return
+    Column {
+        HomeSectionTitle(title = title)
+        Spacer(Modifier.height(12.dp))
+        HomeArtworkTrackRow(
+            tracks = tracks,
+            family = family,
+            onTrackClick = onTrackClick,
+        )
+    }
+}
+
+@Composable
+private fun HomeArtworkTrackRow(
+    tracks: List<Track>,
+    family: ThemeFamily,
+    onTrackClick: (Track, List<Track>) -> Unit,
+) {
+    val artShape = when (family) {
+        ThemeFamily.CLASSIC -> RoundedCornerShape(12.dp)
+        ThemeFamily.CLOUD -> RoundedCornerShape(18.dp)
+        ThemeFamily.FLOW -> RoundedCornerShape(20.dp)
+    }
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = HomeGutter),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(items = tracks.take(16), key = { it.id }) { track ->
+            val interaction = remember { MutableInteractionSource() }
+            Column(
+                modifier = Modifier
+                    .width(146.dp)
+                    .clip(artShape)
+                    .cloudPress(interaction)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = ripple(),
+                        onClick = { onTrackClick(track, tracks) },
+                    ),
+            ) {
+                HomeArtwork(
+                    url = track.artworkUrl,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f),
+                    shape = artShape,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = track.artist,
                     style = MaterialTheme.typography.bodySmall,
@@ -661,107 +746,73 @@ private fun CloudContinueCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(10.dp))
-            FilledIconButton(
-                onClick = onClick,
-                modifier = Modifier.size(52.dp),
-                shape = CircleShape,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(R.string.home_continue),
-                    modifier = Modifier.size(24.dp),
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun CloudChartsBlock(
+private fun HomeChartsPager(
     tracks: List<Track>,
     isLoading: Boolean,
+    family: ThemeFamily,
     onTrackClick: (Track, List<Track>) -> Unit,
-    index: Int,
-    listState: LazyListState,
-    sectionKey: String,
 ) {
-    if (tracks.isEmpty()) return
+    if (tracks.isEmpty() && !isLoading) return
+    val pages = remember(tracks) { tracks.chunked(CHART_PAGE_SIZE) }
+    val rowState = rememberLazyListState()
+    val columnWidth = (LocalConfiguration.current.screenWidthDp * 0.84f).dp
+    val artShape = when (family) {
+        ThemeFamily.CLASSIC -> RoundedCornerShape(8.dp)
+        else -> RoundedCornerShape(12.dp)
+    }
+
     Column {
-        CloudSectionHeader(
-            title = stringResource(R.string.home_charts),
-            index = index,
-            count = tracks.size,
-        )
-        Spacer(Modifier.height(12.dp))
-        when {
-            tracks.isNotEmpty() -> {
-                val pages = tracks.chunked(CHART_PAGE_SIZE)
-                val chartRowState = rememberLazyListState()
-                LazyRow(
-                    state = chartRowState,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(288.dp),
-                ) {
-                    items(pages.size) { page ->
-                        Column(
-                            modifier = Modifier.fillParentMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            pages[page].forEachIndexed { position, track ->
-                                ChartRow(
-                                    rank = page * CHART_PAGE_SIZE + position + 1,
-                                    track = track,
-                                    onClick = { onTrackClick(track, tracks) },
-                                )
-                            }
+        HomeSectionTitle(title = stringResource(R.string.home_charts))
+        Spacer(Modifier.height(10.dp))
+        if (tracks.isNotEmpty()) {
+            LazyRow(
+                state = rowState,
+                contentPadding = PaddingValues(horizontal = HomeGutter),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                items(pages.size) { page ->
+                    Column(
+                        modifier = Modifier.width(columnWidth),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        pages[page].forEachIndexed { position, track ->
+                            HomeChartRow(
+                                rank = page * CHART_PAGE_SIZE + position + 1,
+                                track = track,
+                                artShape = artShape,
+                                onClick = { onTrackClick(track, tracks) },
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    repeat(pages.size) { dot ->
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 3.dp)
-                                .size(if (chartRowState.firstVisibleItemIndex == dot) 14.dp else 6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (chartRowState.firstVisibleItemIndex == dot) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                                    },
-                                ),
-                        )
-                    }
-                }
             }
-            isLoading -> CloudSkeletonRow()
+        } else {
+            HomeSkeletonRow()
         }
     }
 }
 
 @Composable
-private fun ChartRow(
+private fun HomeChartRow(
     rank: Int,
     track: Track,
+    artShape: Shape,
     onClick: () -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .clip(MaterialTheme.shapes.large)
-            .cloudPress(interactionSource)
+            .height(58.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .cloudPress(interaction)
             .clickable(
-                interactionSource = interactionSource,
+                interactionSource = interaction,
                 indication = ripple(),
                 onClick = onClick,
             )
@@ -769,21 +820,25 @@ private fun ChartRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = rank.toString().padStart(2, '0'),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.width(28.dp),
+            text = rank.toString(),
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = if (rank <= 3) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.width(24.dp),
         )
-        CloudArtwork(
+        HomeArtwork(
             url = track.artworkUrl,
-            modifier = Modifier.size(42.dp),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.size(46.dp),
+            shape = artShape,
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -799,135 +854,107 @@ private fun ChartRow(
     }
 }
 
-private const val CHART_PAGE_SIZE = 5
-
 @Composable
-private fun CloudReleasesBlock(
+private fun HomeReleasesShelf(
     releases: List<DeezerRelease>,
     isLoading: Boolean,
+    family: ThemeFamily,
     onClick: (DeezerRelease) -> Unit,
-    index: Int,
-    listState: LazyListState,
-    sectionKey: String,
 ) {
-    if (releases.isEmpty()) return
+    if (releases.isEmpty() && !isLoading) return
+    val artShape = when (family) {
+        ThemeFamily.CLASSIC -> RoundedCornerShape(12.dp)
+        ThemeFamily.CLOUD -> RoundedCornerShape(18.dp)
+        ThemeFamily.FLOW -> RoundedCornerShape(20.dp)
+    }
+
     Column {
-        CloudSectionHeader(
-            title = stringResource(R.string.home_new_releases),
-            index = index,
-            count = releases.size,
-        )
-        Spacer(Modifier.height(16.dp))
-        when {
-            releases.isNotEmpty() -> {
-                val rowState = rememberLazyListState()
-                LazyRow(
-                    state = rowState,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    itemsIndexed(items = releases, key = { _, item -> item.id }) { i, release ->
-                        CloudReleaseCard(
-                            release = release,
-                            width = 160.dp,
-                            state = rowState,
-                            onClick = { onClick(release) },
+        HomeSectionTitle(title = stringResource(R.string.home_new_releases))
+        Spacer(Modifier.height(12.dp))
+        if (releases.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = HomeGutter),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(items = releases, key = { _, item -> item.id }) { _, release ->
+                    val interaction = remember { MutableInteractionSource() }
+                    Column(
+                        modifier = Modifier
+                            .width(152.dp)
+                            .clip(artShape)
+                            .cloudPress(interaction)
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = ripple(),
+                                onClick = { onClick(release) },
+                            ),
+                    ) {
+                        HomeArtwork(
+                            url = release.coverUrl,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f),
+                            shape = artShape,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = release.title,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = release.artist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
-            isLoading -> CloudSkeletonRow()
+        } else {
+            HomeSkeletonRow()
         }
     }
 }
 
 @Composable
-private fun CloudReleaseCard(
-    release: DeezerRelease,
-    width: Dp,
-    state: LazyListState,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Column(
-        modifier = Modifier
-            .width(width)
-            .cloudPress(interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick,
-            ),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.82f)
-                .clip(MaterialTheme.shapes.extraLarge),
-        ) {
-            CloudArtwork(
-                url = release.coverUrl,
-                modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(0.dp),
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.5f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.8f),
-                        ),
-                    ),
-            )
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(16.dp),
-            ) {
-                Text(
-                    text = release.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = release.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CloudGenresBlock(
+private fun HomeGenreChipsRow(
     sections: List<GenreSection>,
+    family: ThemeFamily,
     onTrackClick: (Track, List<Track>) -> Unit,
-    index: Int,
 ) {
     if (sections.isEmpty()) return
+    val chipShape = if (family == ThemeFamily.CLASSIC) {
+        RoundedCornerShape(10.dp)
+    } else {
+        CircleShape
+    }
+
     Column {
-        CloudSectionHeader(
-            title = stringResource(R.string.home_genre_playlists),
-            index = index,
-            count = sections.size,
-        )
+        HomeSectionTitle(title = stringResource(R.string.home_genre_playlists))
         Spacer(Modifier.height(10.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = HomeGutter),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             items(sections, key = { it.genre }) { section ->
                 val track = section.tracks.firstOrNull() ?: return@items
                 Surface(
                     onClick = { onTrackClick(track, section.tracks) },
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 0.dp,
+                    shape = chipShape,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = if (family == ThemeFamily.FLOW) {
+                        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    } else {
+                        null
+                    },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -964,351 +991,68 @@ private fun genreIcon(genre: String): ImageVector {
 }
 
 @Composable
-private fun CloudGenreCard(
-    section: GenreSection,
-    height: Dp,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        modifier = modifier
-            .height(height)
-            .cloudPress(interactionSource),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = genreIcon(section.genre),
-                        contentDescription = null,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
-            }
-            Column {
-                Text(
-                    text = section.genre,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.track_count,
-                        section.tracks.size,
-                        section.tracks.size,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CloudRecommendationsBlock(
-    tracks: List<Track>,
-    isLoading: Boolean,
-    error: String?,
-    onTrackClick: (Track, List<Track>) -> Unit,
-    onRetry: () -> Unit,
-    index: Int,
-) {
-    if (tracks.isEmpty()) return
-    Column {
-        CloudSectionHeader(
-            title = stringResource(R.string.home_for_you),
-            index = index,
-            count = tracks.size,
-        )
-        Spacer(Modifier.height(16.dp))
-        when {
-            tracks.isNotEmpty() -> CloudTrackRow(
-                tracks = tracks,
-                onTrackClick = onTrackClick,
-                showRank = false,
-            )
-            isLoading -> CloudSkeletonRow()
-            else -> CloudMessageCard(
-                title = stringResource(
-                    if (error != null) R.string.home_recs_error else R.string.home_recs_empty,
-                ),
-                message = error ?: stringResource(R.string.home_recs_empty_hint),
-                actionLabel = stringResource(
-                    if (error != null) R.string.home_retry else R.string.home_refresh,
-                ),
-                onAction = onRetry,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CloudTracksBlock(
-    title: String,
-    tracks: List<Track>,
-    onTrackClick: (Track, List<Track>) -> Unit,
-    index: Int,
-    sectionKey: String,
-) {
-    if (tracks.isEmpty()) return
-    Column {
-        CloudSectionHeader(title = title, index = index, count = tracks.size)
-        Spacer(Modifier.height(16.dp))
-        CloudTrackRow(
-            tracks = tracks,
-            onTrackClick = onTrackClick,
-            showRank = false,
-        )
-    }
-}
-
-@Composable
-private fun CloudTrackRow(
-    tracks: List<Track>,
-    onTrackClick: (Track, List<Track>) -> Unit,
-    showRank: Boolean,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        tracks.take(6).forEachIndexed { index, track ->
-            val interactionSource = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.large)
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = ripple(),
-                        onClick = { onTrackClick(track, tracks) },
-                    )
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (showRank) {
-                    Text(
-                        text = (index + 1).toString().padStart(2, '0'),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.width(24.dp),
-                    )
-                }
-                CloudArtwork(
-                    url = track.artworkUrl,
-                    modifier = Modifier.size(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = track.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CloudTrackCard(
-    track: Track,
-    rank: Int?,
-    width: Dp,
-    state: LazyListState,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Column(
-        modifier = Modifier
-            .width(width)
-            .cloudPress(interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick,
-            ),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.82f)
-                .clip(MaterialTheme.shapes.extraLarge),
-        ) {
-            CloudArtwork(
-                url = track.artworkUrl,
-                modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(0.dp),
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.84f),
-                        ),
-                    ),
-            )
-            if (rank != null) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Text(
-                        text = rank.toString().padStart(2, '0'),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(16.dp),
-            ) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = track.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CloudSectionHeader(
-    title: String,
-    index: Int,
-    count: Int,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = index.toString().padStart(2, '0'),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CloudSkeletonRow() {
-    val transition = rememberInfiniteTransition(label = "cloudSkeleton")
+private fun HomeSkeletonRow() {
+    val transition = rememberInfiniteTransition(label = "homeSkeleton")
     val alpha by transition.animateFloat(
-        initialValue = 0.5f,
-        targetValue = 1f,
+        initialValue = 0.45f,
+        targetValue = 0.9f,
         animationSpec = infiniteRepeatable(
-            animation = tween(900),
+            animation = tween(850),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "cloudSkeletonAlpha",
+        label = "homeSkeletonAlpha",
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        listOf(160.dp, 160.dp).forEach { width ->
-            Box(
-                modifier = Modifier
-                    .width(width)
-                    .aspectRatio(0.82f)
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .background(
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha),
-                    ),
-            )
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = HomeGutter),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        userScrollEnabled = false,
+    ) {
+        items(3) {
+            Column(modifier = Modifier.width(146.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)),
+                )
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.75f)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun CloudMessageCard(
+private fun HomeMessageCard(
     title: String,
     message: String,
     actionLabel: String,
     onAction: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            horizontalAlignment = Alignment.Start,
-        ) {
+        Column(modifier = Modifier.padding(20.dp)) {
             Icon(
                 imageVector = Icons.Rounded.CloudOff,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(4.dp))
@@ -1317,11 +1061,11 @@ private fun CloudMessageCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             FilledTonalButton(
                 onClick = onAction,
-                shape = MaterialTheme.shapes.extraLarge,
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
@@ -1336,10 +1080,10 @@ private fun CloudMessageCard(
 }
 
 @Composable
-private fun CloudArtwork(
+private fun HomeArtwork(
     url: String?,
     modifier: Modifier,
-    shape: androidx.compose.ui.graphics.Shape,
+    shape: Shape,
 ) {
     val context = LocalContext.current
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1347,10 +1091,7 @@ private fun CloudArtwork(
     val note = rememberVectorPainter(Icons.Rounded.MusicNote)
     val request = remember(url) {
         url?.takeIf { it.isNotBlank() }?.let {
-            ImageRequest.Builder(context)
-                .data(it)
-
-                .build()
+            ImageRequest.Builder(context).data(it).build()
         }
     }
     Box(
@@ -1364,7 +1105,7 @@ private fun CloudArtwork(
                 imageVector = Icons.Rounded.MusicNote,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(28.dp),
             )
         } else {
             AsyncImage(

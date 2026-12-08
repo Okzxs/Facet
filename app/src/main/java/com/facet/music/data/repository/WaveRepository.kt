@@ -4,6 +4,7 @@ import com.facet.music.core.wave.WaveCandidateDetails
 import com.facet.music.core.wave.WaveExplanation
 import com.facet.music.core.wave.WaveMood
 import com.facet.music.core.wave.WaveOutcome
+import com.facet.music.core.wave.WaveVibe
 import com.facet.music.data.model.Track
 import kotlinx.coroutines.flow.StateFlow
 
@@ -44,6 +45,7 @@ interface WaveRepository {
         seeds: List<String> = emptyList(),
         mood: WaveMood = WaveMood.BALANCE,
         seedArtistNames: List<String> = emptyList(),
+        vibe: WaveVibe = WaveVibe.ANY,
     ): Result<WaveSession>
 
     suspend fun startRadio(seed: Track): Result<WaveSession>

@@ -314,21 +314,6 @@ fun SearchScreen(
                 )
             }
 
-            AnimatedVisibility(
-                visible = state.query.isBlank(),
-                enter = fadeIn(tween(220)) +
-                    expandVertically(
-                        expandFrom = Alignment.Top,
-                        animationSpec = spring(
-                            dampingRatio = 0.8f,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                    ),
-                exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
-            ) {
-                SuggestionChips(onSuggestion = viewModel::onQueryChange)
-            }
-
             AnimatedContent(
                 targetState = contentState,
                 transitionSpec = {
@@ -344,6 +329,7 @@ fun SearchScreen(
                     SearchContentState.Idle -> IdleState(
                         query = state.query,
                         serviceName = sourceName,
+                        onGenreSelect = viewModel::onQueryChange,
                     )
                     SearchContentState.Loading -> SearchSkeletonList()
                     SearchContentState.Error -> ErrorState(
@@ -460,43 +446,48 @@ private fun SourceSwitcher(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            LazyRow(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 8.dp)
-                    .horizontalScroll(rememberScrollState()),
+                    .padding(end = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
-                    selected = allSelected,
-                    onClick = onSelectAll,
-                    modifier = Modifier.height(40.dp),
-                    label = {
-                        Text(
-                            text = stringResource(R.string.search_all_sources),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                )
-                sourceButtonOrder.forEach { service ->
+                item(key = "src_all") {
+                    FilterChip(
+                        selected = allSelected,
+                        onClick = onSelectAll,
+                        shape = CircleShape,
+                        label = {
+                            Text(
+                                text = stringResource(R.string.library_filter_all),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
+                }
+                items(sourceButtonOrder, key = { it.name }) { service ->
                     val health = statuses[service] ?: ServiceHealth()
                     FilterChip(
                         selected = service in selectedSources,
                         enabled = health.isConfigured || service in selectedSources,
                         onClick = { onToggle(service) },
-                        modifier = Modifier.height(40.dp),
+                        shape = CircleShape,
                         label = {
                             Text(
                                 text = service.displayName,
                                 style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         },
                         leadingIcon = {
@@ -777,62 +768,48 @@ private fun ExpressiveSearchField(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    val shape = MaterialTheme.shapes.extraLarge
 
     val containerColor by animateColorAsState(
         targetValue = if (focused) MaterialTheme.colorScheme.surfaceContainerHighest
         else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = tween(240),
+        animationSpec = tween(200),
         label = "searchContainer",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (focused) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-        animationSpec = tween(240),
+        targetValue = if (focused) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+        animationSpec = tween(200),
         label = "searchBorder",
     )
-    val iconContainerColor by animateColorAsState(
-        targetValue = if (focused) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerHighest,
-        animationSpec = tween(240),
-        label = "searchIconContainer",
-    )
     val iconTint by animateColorAsState(
-        targetValue = if (focused) MaterialTheme.colorScheme.onPrimary
+        targetValue = if (focused) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(240),
+        animationSpec = tween(200),
         label = "searchIconTint",
     )
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp),
-        shape = shape,
+            .heightIn(min = 52.dp),
+        shape = CircleShape,
         color = containerColor,
+        border = BorderStroke(if (focused) 1.dp else 0.5.dp, borderColor),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .padding(horizontal = 10.dp),
+                .heightIn(min = 52.dp)
+                .padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = iconContainerColor,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(21.dp),
+            )
 
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
 
             Box(
                 modifier = Modifier.weight(1f),
@@ -863,14 +840,14 @@ private fun ExpressiveSearchField(
 
             AnimatedVisibility(
                 visible = query.isNotEmpty(),
-                enter = fadeIn(tween(160)) + scaleIn(
-                    initialScale = 0.7f,
+                enter = fadeIn(tween(150)) + scaleIn(
+                    initialScale = 0.75f,
                     animationSpec = spring(
-                        dampingRatio = 0.55f,
+                        dampingRatio = 0.65f,
                         stiffness = Spring.StiffnessMedium,
                     ),
                 ),
-                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.7f, animationSpec = tween(120)),
+                exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.75f, animationSpec = tween(110)),
             ) {
                 IconButton(onClick = { onQueryChange("") }) {
                     Icon(
@@ -990,41 +967,119 @@ private fun RecentQueriesRow(
     }
 }
 
+private data class BrowseGenreCard(
+    val label: String,
+    val query: String,
+    val accent: Color,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+)
+
+private val browseGenreCards = listOf(
+    BrowseGenreCard("Electronic", "Electronic", Color(0xFF4A5FD9), Icons.Rounded.GraphicEq),
+    BrowseGenreCard("Hip-Hop", "Hip-Hop", Color(0xFFD1603D), Icons.Rounded.MusicNote),
+    BrowseGenreCard("Rock", "Rock", Color(0xFFB33F62), Icons.Rounded.Album),
+    BrowseGenreCard("Chill", "Chill", Color(0xFF2E8B7A), Icons.Rounded.AutoAwesome),
+    BrowseGenreCard("Pop", "Pop", Color(0xFF9E4784), Icons.Rounded.LibraryMusic),
+    BrowseGenreCard("R&B", "R&B", Color(0xFF6B4E9B), Icons.Rounded.QueueMusic),
+    BrowseGenreCard("Lo-Fi", "Lo-Fi beats", Color(0xFF3E6B89), Icons.Rounded.Cloud),
+    BrowseGenreCard("Indie", "Indie", Color(0xFF7B6B3B), Icons.Rounded.SmartDisplay),
+)
+
 @Composable
 private fun IdleState(
     query: String,
     serviceName: String,
+    onGenreSelect: (String) -> Unit,
 ) {
-    if (query.isEmpty()) {
+    if (query.isNotEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 24.dp, vertical = 20.dp)
                 .padding(bottom = LocalBottomDockHeight.current),
             contentAlignment = Alignment.TopCenter,
         ) {
             Text(
-                text = stringResource(R.string.search_idle_hint, serviceName),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                text = stringResource(R.string.search_idle_hint_short),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
         return
     }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 20.dp)
-            .padding(bottom = LocalBottomDockHeight.current),
-        contentAlignment = Alignment.TopCenter,
+    val dark = isSystemInDarkTheme()
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = 28.dp + LocalBottomDockHeight.current,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = stringResource(R.string.search_idle_hint_short),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        item(key = "browse_title", span = { GridItemSpan(2) }) {
+            Text(
+                text = stringResource(R.string.search_try),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+        }
+        items(browseGenreCards.size, key = { browseGenreCards[it].label }) { index ->
+            val card = browseGenreCards[index]
+            val interaction = remember { MutableInteractionSource() }
+            val container = card.accent.copy(alpha = if (dark) 0.24f else 0.14f)
+            val tint = if (dark) Color.White.copy(alpha = 0.92f) else card.accent
+            Surface(
+                onClick = { onGenreSelect(card.query) },
+                interactionSource = interaction,
+                shape = RoundedCornerShape(18.dp),
+                color = container,
+                border = BorderStroke(0.5.dp, card.accent.copy(alpha = if (dark) 0.36f else 0.24f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(74.dp)
+                    .cloudPress(interaction),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = card.label,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
+                    Icon(
+                        imageVector = card.icon,
+                        contentDescription = null,
+                        tint = tint.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .size(28.dp)
+                            .align(Alignment.BottomEnd),
+                    )
+                }
+            }
+        }
+        item(key = "browse_hint", span = { GridItemSpan(2) }) {
+            Text(
+                text = stringResource(R.string.search_idle_hint, serviceName),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
+        }
     }
 }
 
@@ -1457,55 +1512,20 @@ private fun ShimmerBlock(
 
 @Composable
 private fun CloudSearchHeader(compact: Boolean) {
-    Column(
-        modifier = Modifier.padding(
-            start = 16.dp,
-            end = 16.dp,
-            top = if (compact) 8.dp else 16.dp,
-            bottom = if (compact) 4.dp else 8.dp,
-        ),
+    AnimatedVisibility(
+        visible = !compact,
+        enter = fadeIn(tween(180)) + expandVertically(),
+        exit = fadeOut(tween(120)) + shrinkVertically(tween(160)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "FACET",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 2.sp,
-                ),
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(10.dp))
-            Box(
-                modifier = Modifier
-                    .width(22.dp)
-                    .height(1.dp)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.search_overline),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(if (compact) 4.dp else 10.dp))
         Text(
             text = stringResource(R.string.search_title),
-            style = if (compact) {
-                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Normal)
-            } else {
-                MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Normal)
-            },
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
         )
-        if (!compact) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.search_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    }
+    if (compact) {
+        Spacer(Modifier.height(10.dp))
     }
 }
 

@@ -47,7 +47,7 @@ class ThemeProfileTest {
     }
 
     @Test
-    fun `each theme has its own defaults and glass stays off`() {
+    fun `each theme has its own defaults`() {
         val classic = ThemeProfile.defaults(ThemeFamily.CLASSIC)
         val cloud = ThemeProfile.defaults(ThemeFamily.CLOUD)
         val flow = ThemeProfile.defaults(ThemeFamily.FLOW)
@@ -55,12 +55,15 @@ class ThemeProfileTest {
         assertEquals(ThemeFamily.CLASSIC.key, classic.appTheme)
         assertEquals(ThemeFamily.CLOUD.key, cloud.appTheme)
         assertEquals(ThemeFamily.FLOW.key, flow.appTheme)
-        assertEquals("NIGHT_JAZZ", classic.paletteMode)
-        assertEquals("SIGNATURE", cloud.paletteMode)
+        assertEquals("SIGNATURE", classic.paletteMode)
+        assertEquals("DYNAMIC", cloud.paletteMode)
         assertEquals("DYNAMIC", flow.paletteMode)
         assertEquals(GlassLevel.OFF.key, classic.glassLevel)
-        assertEquals(GlassLevel.OFF.key, cloud.glassLevel)
-        assertEquals(GlassLevel.OFF.key, flow.glassLevel)
+        assertEquals(GlassLevel.TINT.key, cloud.glassLevel)
+        assertEquals(GlassLevel.LIQUID.key, flow.glassLevel)
+        assertEquals(AppSettings.DOCK_ATTACHED, classic.dockStyle)
+        assertEquals(AppSettings.DOCK_FLOATING, cloud.dockStyle)
+        assertEquals(AppSettings.DOCK_FLOATING, flow.dockStyle)
         assertEquals(AppSettings.LIBRARY_LIST, flow.libraryPlaylistLayout)
         assertEquals(AppSettings.TRANSITION_YANDEX, flow.transitionStyle)
         assertEquals(AppSettings.TRANSITION_CLOUD, cloud.transitionStyle)

@@ -850,4 +850,14 @@
     <string name="settings_diagnostics_copied">Скопировано в буфер</string>
     <string name="settings_soundcloud_client_id">SoundCloud Client ID</string>
     <string name="settings_soundcloud_hint">Необязательный ключ для быстрого поиска api-v2 и импорта лайков</string>
+    <string name="library_filter_all">Всё</string>
+    <string name="library_filter_liked">Любимые</string>
+    <string name="library_recent_likes">Недавно понравившиеся</string>
+    <string name="library_see_all">Все</string>
+    <string name="wave_vibe_title">Вайб</string>
+    <string name="wave_vibe_any">Любой</string>
+    <string name="wave_vibe_focus">Фокус</string>
+    <string name="wave_vibe_night">Ночь</string>
+    <string name="wave_vibe_energy">Энергия</string>
+    <string name="wave_vibe_chill">Чилл</string>
 </resources>

@@ -4,20 +4,13 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -49,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -84,13 +78,17 @@ import com.facet.music.feature.home.HomeScreen
 import com.facet.music.feature.library.LibraryScreen
 import com.facet.music.feature.library.LikedTracksScreen
 import com.facet.music.feature.player.AnchoredPlayerSheetHost
+import com.facet.music.feature.player.LocalPlayerDockState
+import com.facet.music.feature.player.PlayerDockState
+import com.facet.music.feature.player.PlayerMorphArtOverlay
 import com.facet.music.feature.player.PlayerSheetAnchor
 import com.facet.music.feature.player.SpotifyInHardEasing
 import com.facet.music.feature.player.YandexSheetEasing
-import com.facet.music.feature.player.dismissThresholdPx
 import com.facet.music.feature.player.PlayerSwipeState
 import com.facet.music.feature.player.PlayerViewModel
 import com.facet.music.feature.player.PlayerScreen
+import com.facet.music.feature.player.registerHeroPlayerArt
+import com.facet.music.feature.player.registerMiniPlayerArt
 import com.facet.music.feature.player.rememberPlayerSheetState
 import com.facet.music.feature.playlist.PlaylistScreen
 import com.facet.music.feature.search.SearchScreen
@@ -107,7 +105,6 @@ import com.facet.music.feature.wave.WaveScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppNavGraph(
     settings: AppSettings,
@@ -218,20 +215,19 @@ fun AppNavGraph(
     val playerSwipe = remember { PlayerSwipeState(scope) }
     val facetStyle = LocalFacetStyle.current
     val transitionStyle = facetStyle.transitionStyle
-    val useAnchoredSheet = transitionStyle == AppSettings.TRANSITION_YANDEX ||
-        transitionStyle == AppSettings.TRANSITION_SPOTIFY ||
-        facetStyle.family == ThemeFamily.FLOW
     val playerSheetState = rememberPlayerSheetState(
-        initialAnchor = if (isPlayerOpen && useAnchoredSheet) {
+        initialAnchor = if (isPlayerOpen) {
             PlayerSheetAnchor.EXPANDED
         } else {
             PlayerSheetAnchor.HIDDEN
         },
     )
     var canSheetDragDown by remember { mutableStateOf(true) }
-
-    val playerVisibleState = remember { MutableTransitionState(false) }
-    SideEffect { playerVisibleState.targetState = isPlayerOpen && !useAnchoredSheet }
+    val playerDock = remember { PlayerDockState() }
+    SideEffect {
+        playerDock.progressProvider = { playerSheetState.expandProgress }
+        playerDock.sheetOffsetProvider = { playerSheetState.offsetPx }
+    }
 
     fun openArtist(artist: Artist) {
         navController.navigate(
@@ -275,11 +271,15 @@ fun AppNavGraph(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onPlaced { playerDock.reportHost(it) }
             .background(MaterialTheme.colorScheme.background),
     ) {
-        val bgProgress = if (useAnchoredSheet) playerSheetState.expandProgress else 0f
+        val bgProgress = playerSheetState.expandProgress
         val bgCorner = (24f * bgProgress).dp
-        CompositionLocalProvider(LocalBottomDockHeight provides bottomDockHeight) {
+        CompositionLocalProvider(
+            LocalBottomDockHeight provides bottomDockHeight,
+            LocalPlayerDockState provides playerDock,
+        ) {
             NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,
@@ -493,214 +493,147 @@ fun AppNavGraph(
             )
         }
 
-        SharedTransitionLayout(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            val sharedScope = this
-            Box(modifier = Modifier.fillMaxSize()) {
-                val showDockOrMini = (showBottomBar && !wideLayout) || showMiniPlayer
-                if (showDockOrMini && navBarHeightPx > 0) {
-                    val scrimBg = MaterialTheme.colorScheme.background
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(bottomDockHeight + 28.dp)
-                            .graphicsLayer {
-                                alpha = (1f - bgProgress * 1.6f).coerceIn(0f, 1f)
-                            }
-                            .background(
-                                Brush.verticalGradient(
-                                    colorStops = arrayOf(
-                                        0.0f to Color.Transparent,
-                                        0.45f to scrimBg.copy(alpha = 0.65f),
-                                        1.0f to scrimBg.copy(alpha = 0.96f),
-                                    ),
-                                ),
-                            ),
-                    )
-                }
-                AnimatedVisibility(
-                    visible = showDockOrMini,
-                    enter = fadeIn(animationSpec = Motion.effectsDefault()) + scaleIn(
-                        initialScale = 0.96f,
-                        transformOrigin = TransformOrigin(0.5f, 1f),
-                        animationSpec = Motion.spatialDefault(),
-                    ),
-                    exit = fadeOut(animationSpec = Motion.effectsDefault()) + scaleOut(
-                        targetScale = 0.96f,
-                        transformOrigin = TransformOrigin(0.5f, 1f),
-                        animationSpec = Motion.spatialDefault(),
-                    ),
+        Box(modifier = Modifier.fillMaxSize()) {
+            val showDockOrMini = (showBottomBar && !wideLayout) || showMiniPlayer
+            if (showDockOrMini && navBarHeightPx > 0) {
+                val scrimBg = MaterialTheme.colorScheme.background
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(bottomDockHeight + 28.dp)
                         .graphicsLayer {
-                            if (bgProgress > 0.001f) {
-                                translationY = navBarHeightPx * bgProgress * 0.9f
-                                alpha = (1f - bgProgress * 1.4f).coerceIn(0f, 1f)
-                            }
+                            alpha = (1f - bgProgress * 1.6f).coerceIn(0f, 1f)
                         }
-                        .onSizeChanged { size -> navBarHeightPx = size.height },
-                ) {
-                    val animatedScope = this
-                    val coverModifier = if (useAnchoredSheet) {
-                        Modifier
-                    } else {
-                        with(sharedScope) {
-                            Modifier.sharedElement(
-                                rememberSharedContentState(PlayerCoverSharedKey),
-                                animatedVisibilityScope = animatedScope,
-                                boundsTransform = { _, _ -> Motion.spatialDefault<Rect>() },
-                            )
-                        }
-                    }
-                    CloudBottomShelf(
-                        items = navItems,
-                        selectedRoute = selectedRoute,
-                        onSelect = onTabSelect,
-                        labels = when (settings.dockLabels) {
-                            AppSettings.LABELS_NEVER -> DockLabels.NEVER
-                            AppSettings.LABELS_SELECTED -> DockLabels.SELECTED
-                            else -> DockLabels.ALWAYS
-                        },
-                        showDock = showBottomBar && !wideLayout,
-                        showMiniPlayer = showMiniPlayer,
-                        track = miniTrack,
-                        isPlaying = playerState.isPlaying,
-                        isBuffering = playerState.isBuffering || playerState.isLoading,
-                        onExpandClick = onMiniPlayerExpand,
-                        onPlayPauseClick = { playerViewModel.togglePlayPause() },
-                        onNext = { playerViewModel.playNext() },
-                        onPrevious = { playerViewModel.playPrevious(force = true) },
-                        onCloseClick = {
-                            isMiniPlayerDismissed = true
-                            playerViewModel.clearQueue()
-                        },
-                        currentFraction = { playerViewModel.currentFraction() },
-                        coverModifier = coverModifier,
-                        showClose = settings.miniPlayerClose,
-                        showProgress = settings.miniPlayerProgress,
-                        attached = settings.dockStyle == AppSettings.DOCK_ATTACHED,
-                        hazeState = glassState,
-                    )
-                }
-
-                val playerEnter = fadeIn(
-                    animationSpec = tween(
-                        durationMillis = Motion.EnterMillis,
-                        easing = Motion.EmphasizedDecelerate,
-                    ),
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.45f to scrimBg.copy(alpha = 0.65f),
+                                    1.0f to scrimBg.copy(alpha = 0.96f),
+                                ),
+                            ),
+                        ),
                 )
-                val playerExit = fadeOut(
-                    animationSpec = tween(
-                        durationMillis = Motion.ExitMillis,
-                        easing = Motion.EmphasizedAccelerate,
-                    ),
-                )
-                if (useAnchoredSheet) {
-                    AnchoredPlayerSheetHost(
-                        sheetState = playerSheetState,
-                        transitionStyle = transitionStyle,
-                        isOpen = isPlayerOpen,
-                        onDismissed = { isPlayerOpen = false },
-                        canDragDown = { canSheetDragDown },
-                    ) {
-                        PlayerScreen(
-                            onBack = {
-                                playerSheetState.animateTo(
-                                    anchor = PlayerSheetAnchor.HIDDEN,
-                                    transitionStyle = transitionStyle,
-                                    onDone = { isPlayerOpen = false },
-                                )
-                            },
-                            onFindOnYouTube = { track ->
-                                playerViewModel.findOnYouTube(track)
-                                playerSheetState.animateTo(
-                                    anchor = PlayerSheetAnchor.HIDDEN,
-                                    transitionStyle = transitionStyle,
-                                    onDone = { isPlayerOpen = false },
-                                )
-                                navController.navigate(Screen.Search.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            onArtistClick = { track ->
-                                playerSheetState.animateTo(
-                                    anchor = PlayerSheetAnchor.HIDDEN,
-                                    transitionStyle = transitionStyle,
-                                    onDone = { isPlayerOpen = false },
-                                )
-                                openArtist(track)
-                            },
-                            viewModel = playerViewModel,
-                            swipeState = playerSwipe,
-                            swipeEnabled = false,
-                            sheetMode = true,
-                            sheetExpandProgress = { playerSheetState.expandProgress },
-                            onDragDownAllowedChange = { canSheetDragDown = it },
-                        )
-                    }
-                } else {
-                AnimatedVisibility(
-                    visibleState = playerVisibleState,
-                    enter = playerEnter,
-                    exit = playerExit,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    val animatedScope = this
-                    val coverModifier = with(sharedScope) {
-                        Modifier.sharedElement(
-                            rememberSharedContentState(PlayerCoverSharedKey),
-                            animatedVisibilityScope = animatedScope,
-                            boundsTransform = { _, _ -> Motion.spatialDefault<Rect>() },
-                        )
-                    }
-                    val foregroundModifier = with(sharedScope) {
-                        Modifier
-                            .renderInSharedTransitionScopeOverlay(
-                                renderInOverlay = {
-                                    !isPlayerOpen || animatedScope.transition.isRunning
-                                },
-                                zIndexInOverlay = 1f,
-                            )
-                            .then(
-                                with(animatedScope) {
-                                    Modifier.animateEnterExit(enter = playerEnter, exit = playerExit)
-                                },
-                            )
-                    }
-                    PlayerScreen(
-                        onBack = { isPlayerOpen = false },
-                        onFindOnYouTube = { track ->
-                            playerViewModel.findOnYouTube(track)
-                            isPlayerOpen = false
-                            navController.navigate(Screen.Search.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        onArtistClick = { track ->
-                            isPlayerOpen = false
-                            openArtist(track)
-                        },
-                        viewModel = playerViewModel,
-                        coverModifier = coverModifier,
-                        foregroundModifier = foregroundModifier,
-                        isClosing = !isPlayerOpen,
-                        swipeState = playerSwipe,
-                    )
-                }
-                }
             }
+            AnimatedVisibility(
+                visible = showDockOrMini,
+                enter = fadeIn(animationSpec = Motion.effectsDefault()) + scaleIn(
+                    initialScale = 0.96f,
+                    transformOrigin = TransformOrigin(0.5f, 1f),
+                    animationSpec = Motion.spatialDefault(),
+                ),
+                exit = fadeOut(animationSpec = Motion.effectsDefault()) + scaleOut(
+                    targetScale = 0.96f,
+                    transformOrigin = TransformOrigin(0.5f, 1f),
+                    animationSpec = Motion.spatialDefault(),
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer {
+                        if (bgProgress > 0.001f) {
+                            translationY = navBarHeightPx * bgProgress * 0.9f
+                            alpha = (1f - bgProgress * 1.4f).coerceIn(0f, 1f)
+                        }
+                    }
+                    .onSizeChanged { size -> navBarHeightPx = size.height },
+            ) {
+                CloudBottomShelf(
+                    items = navItems,
+                    selectedRoute = selectedRoute,
+                    onSelect = onTabSelect,
+                    labels = when (settings.dockLabels) {
+                        AppSettings.LABELS_NEVER -> DockLabels.NEVER
+                        AppSettings.LABELS_SELECTED -> DockLabels.SELECTED
+                        else -> DockLabels.ALWAYS
+                    },
+                    showDock = showBottomBar && !wideLayout,
+                    showMiniPlayer = showMiniPlayer,
+                    track = miniTrack,
+                    isPlaying = playerState.isPlaying,
+                    isBuffering = playerState.isBuffering || playerState.isLoading,
+                    onExpandClick = onMiniPlayerExpand,
+                    onPlayPauseClick = { playerViewModel.togglePlayPause() },
+                    onNext = { playerViewModel.playNext() },
+                    onPrevious = { playerViewModel.playPrevious(force = true) },
+                    onCloseClick = {
+                        isMiniPlayerDismissed = true
+                        playerViewModel.clearQueue()
+                    },
+                    currentFraction = { playerViewModel.currentFraction() },
+                    coverModifier = Modifier.registerMiniPlayerArt(playerDock, corner = 12.dp),
+                    showClose = settings.miniPlayerClose,
+                    showProgress = settings.miniPlayerProgress,
+                    attached = settings.dockStyle == AppSettings.DOCK_ATTACHED,
+                    hazeState = glassState,
+                    onPullExpandStart = {
+                        playerSheetState.beginPullFromHidden()
+                    },
+                    onPullExpandDelta = { dy ->
+                        playerSheetState.dragBy(dy)
+                    },
+                    onPullExpandEnd = { vy ->
+                        playerSheetState.settle(vy, transitionStyle) { reached ->
+                            isPlayerOpen = reached != PlayerSheetAnchor.HIDDEN
+                        }
+                    },
+                )
+            }
+
+            AnchoredPlayerSheetHost(
+                sheetState = playerSheetState,
+                transitionStyle = transitionStyle,
+                isOpen = isPlayerOpen,
+                onDismissed = { isPlayerOpen = false },
+                canDragDown = { canSheetDragDown },
+            ) {
+                PlayerScreen(
+                    onBack = {
+                        playerSheetState.animateTo(
+                            anchor = PlayerSheetAnchor.HIDDEN,
+                            transitionStyle = transitionStyle,
+                            onDone = { isPlayerOpen = false },
+                        )
+                    },
+                    onFindOnYouTube = { track ->
+                        playerViewModel.findOnYouTube(track)
+                        playerSheetState.animateTo(
+                            anchor = PlayerSheetAnchor.HIDDEN,
+                            transitionStyle = transitionStyle,
+                            onDone = { isPlayerOpen = false },
+                        )
+                        navController.navigate(Screen.Search.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onArtistClick = { track ->
+                        playerSheetState.animateTo(
+                            anchor = PlayerSheetAnchor.HIDDEN,
+                            transitionStyle = transitionStyle,
+                            onDone = { isPlayerOpen = false },
+                        )
+                        openArtist(track)
+                    },
+                    viewModel = playerViewModel,
+                    coverModifier = Modifier.registerHeroPlayerArt(playerDock, corner = 24.dp),
+                    swipeState = playerSwipe,
+                    swipeEnabled = false,
+                    sheetMode = true,
+                    sheetExpandProgress = { playerSheetState.expandProgress },
+                    onDragDownAllowedChange = { canSheetDragDown = it },
+                )
+            }
+
+            PlayerMorphArtOverlay(
+                dock = playerDock,
+                artworkUrl = miniTrack?.artworkUrl,
+            )
         }
     }
 
-    PredictiveBackHandler(enabled = isPlayerOpen && useAnchoredSheet) { progressFlow ->
+    PredictiveBackHandler(enabled = isPlayerOpen) { progressFlow ->
         playerSheetState.beginDrag()
         var lastProgress = 0f
         try {
@@ -729,30 +662,6 @@ fun AppNavGraph(
                     transitionStyle = transitionStyle,
                     fromGesture = true,
                 )
-            }
-        }
-    }
-
-    PredictiveBackHandler(enabled = isPlayerOpen && !useAnchoredSheet) { progressFlow ->
-        playerSwipe.beginDrag()
-        try {
-            progressFlow.collect { event ->
-                val height = playerSwipe.screenHeightPx
-                if (height > 0f) {
-                    playerSwipe.dragTo(event.progress * height * 0.9f)
-                }
-            }
-        } finally {
-            if (!playerSwipe.isDismissed) {
-                val height = playerSwipe.screenHeightPx
-                val passed = playerSwipe.offsetPx >
-                    dismissThresholdPx(height, density, settings.dismissSensitivity)
-                if (passed) {
-                    playerSwipe.dismiss()
-                    isPlayerOpen = false
-                } else {
-                    playerSwipe.settle()
-                }
             }
         }
     }

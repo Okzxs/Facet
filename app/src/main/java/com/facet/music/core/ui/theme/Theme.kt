@@ -79,6 +79,85 @@ private fun ColorScheme.withAiryNeutrals(darkTheme: Boolean): ColorScheme = if (
     )
 }
 
+private fun ColorScheme.withFamilyNeutrals(
+    family: ThemeFamily,
+    darkTheme: Boolean,
+): ColorScheme = when (family) {
+    ThemeFamily.CLASSIC -> if (darkTheme) {
+        copy(
+            background = ClassicBackgroundDark,
+            surface = ClassicSurfaceDark,
+            surfaceDim = ClassicSurfaceDimDark,
+            surfaceBright = ClassicSurfaceBrightDark,
+            surfaceContainerLowest = ClassicSurfaceContainerLowestDark,
+            surfaceContainerLow = ClassicSurfaceContainerLowDark,
+            surfaceContainer = ClassicSurfaceContainerDark,
+            surfaceContainerHigh = ClassicSurfaceContainerHighDark,
+            surfaceContainerHighest = ClassicSurfaceContainerHighestDark,
+            surfaceTint = Color.Transparent,
+        )
+    } else {
+        copy(
+            background = ClassicBackground,
+            surface = ClassicSurface,
+            surfaceDim = ClassicSurfaceDim,
+            surfaceBright = ClassicSurfaceBright,
+            surfaceContainerLowest = ClassicSurfaceContainerLowest,
+            surfaceContainerLow = ClassicSurfaceContainerLow,
+            surfaceContainer = ClassicSurfaceContainer,
+            surfaceContainerHigh = ClassicSurfaceContainerHigh,
+            surfaceContainerHighest = ClassicSurfaceContainerHighest,
+            surfaceTint = Color.Transparent,
+        )
+    }
+
+    ThemeFamily.FLOW -> if (darkTheme) {
+        copy(
+            background = FlowBackgroundDark,
+            onBackground = OnBackgroundDark,
+            surface = FlowSurfaceDark,
+            onSurface = OnSurfaceDark,
+            surfaceVariant = SurfaceVariantDark,
+            onSurfaceVariant = OnSurfaceVariantDark,
+            outline = OutlineDark,
+            outlineVariant = OutlineVariantDark,
+            surfaceDim = FlowSurfaceDimDark,
+            surfaceBright = FlowSurfaceBrightDark,
+            surfaceContainerLowest = FlowSurfaceContainerLowestDark,
+            surfaceContainerLow = FlowSurfaceContainerLowDark,
+            surfaceContainer = FlowSurfaceContainerDark,
+            surfaceContainerHigh = FlowSurfaceContainerHighDark,
+            surfaceContainerHighest = FlowSurfaceContainerHighestDark,
+            inverseSurface = InverseSurfaceDark,
+            inverseOnSurface = InverseOnSurfaceDark,
+            surfaceTint = Color.Transparent,
+        )
+    } else {
+        copy(
+            background = FlowBackground,
+            onBackground = OnBackground,
+            surface = FlowSurface,
+            onSurface = OnSurface,
+            surfaceVariant = SurfaceVariant,
+            onSurfaceVariant = OnSurfaceVariant,
+            outline = Outline,
+            outlineVariant = OutlineVariant,
+            surfaceDim = FlowSurfaceDim,
+            surfaceBright = FlowSurfaceBright,
+            surfaceContainerLowest = FlowSurfaceContainerLowest,
+            surfaceContainerLow = FlowSurfaceContainerLow,
+            surfaceContainer = FlowSurfaceContainer,
+            surfaceContainerHigh = FlowSurfaceContainerHigh,
+            surfaceContainerHighest = FlowSurfaceContainerHighest,
+            inverseSurface = InverseSurface,
+            inverseOnSurface = InverseOnSurface,
+            surfaceTint = Color.Transparent,
+        )
+    }
+
+    ThemeFamily.CLOUD -> withAiryNeutrals(darkTheme)
+}
+
 private val CloudSeed = Color(0xFF5B63D6)
 private val JazzSeed = Color(0xFF7C86C9)
 private val PaperSeed = Color(0xFF8A6A34)
@@ -127,25 +206,20 @@ fun FacetTheme(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val rawColorScheme = when {
         customAccentColor != null ->
-            accentColorScheme(customAccentColor, darkTheme).withAiryNeutrals(darkTheme)
+            accentColorScheme(customAccentColor, darkTheme)
         useDynamicColor -> {
             val dynamic = runCatching {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }.getOrNull()
-            dynamic?.withAiryNeutrals(darkTheme)
-                ?: if (darkTheme) FallbackDarkScheme else FallbackLightScheme
+            dynamic ?: if (darkTheme) FallbackDarkScheme else FallbackLightScheme
         }
         accentColor != null ->
-            accentColorScheme(accentColor, darkTheme).withAiryNeutrals(darkTheme)
+            accentColorScheme(accentColor, darkTheme)
         palette != FacetPalette.DYNAMIC -> paletteScheme(palette, darkTheme)
         darkTheme -> FallbackDarkScheme
         else -> FallbackLightScheme
     }
-    val baseScheme = when {
-        useDynamicColor || accentColor != null || customAccentColor != null -> rawColorScheme
-        palette == FacetPalette.SIGNATURE || palette == FacetPalette.PAPER -> rawColorScheme
-        else -> rawColorScheme.withAiryNeutrals(darkTheme)
-    }
+    val baseScheme = rawColorScheme.withFamilyNeutrals(appTheme, darkTheme)
     val colorScheme = if (amoledBlack && darkTheme) {
         baseScheme.copy(
             background = Color.Black,
@@ -163,7 +237,11 @@ fun FacetTheme(
     val powerSaveMode = rememberPowerSaveMode()
     MaterialTheme(
         colorScheme = colorScheme,
-        motionScheme = MotionScheme.expressive(),
+        motionScheme = if (appTheme == ThemeFamily.CLASSIC) {
+            MotionScheme.standard()
+        } else {
+            MotionScheme.expressive()
+        },
         typography = scaledTypography(
             if (serifDisplay) SerifDisplayTypography else AppTypography,
             textScale.coerceIn(0.85f, 1.3f),

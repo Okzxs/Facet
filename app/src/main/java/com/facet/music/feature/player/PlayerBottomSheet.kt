@@ -161,6 +161,14 @@ class PlayerSheetState(
         isDragging = true
     }
 
+    fun beginPullFromHidden() {
+        val h = containerHeightPx
+        if (h <= 0f) return
+        settleJob?.cancel()
+        isDragging = true
+        scope.launch { animatable.snapTo(h) }
+    }
+
     fun dragBy(deltaY: Float) {
         val h = containerHeightPx
         if (h <= 0f) return
@@ -280,12 +288,14 @@ fun AnchoredPlayerSheetHost(
 
             val cornerProgress = (1f - ((sheetState.expandProgress - 0.88f) / 0.12f)).coerceIn(0f, 1f)
             val topCornerRadius = (28f * cornerProgress).dp
+            val contentRevealAlpha = ((sheetState.expandProgress - 0.08f) / 0.34f).coerceIn(0f, 1f)
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         translationY = sheetState.offsetPx
+                        alpha = contentRevealAlpha
                     }
                     .clip(RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius))
                     .background(MaterialTheme.colorScheme.background)

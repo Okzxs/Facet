@@ -26,6 +26,14 @@ enum class WaveMood(
     }
 }
 
+enum class WaveVibe(val seedTags: List<String>) {
+    ANY(emptyList()),
+    FOCUS(listOf("ambient", "lo-fi", "instrumental")),
+    NIGHT(listOf("synthwave", "chillout", "downtempo")),
+    ENERGY(listOf("electronic", "drum and bass", "rock")),
+    CHILL(listOf("chill", "indie", "dream pop"));
+}
+
 enum class CandidateOrigin(val prior: Double, val exploration: Boolean) {
     RELATED(1.0, false),
     SIMILAR_ARTIST(0.8, false),

@@ -843,4 +843,14 @@
     <string name="settings_diagnostics_copied">Copied to clipboard</string>
     <string name="settings_soundcloud_client_id">SoundCloud Client ID</string>
     <string name="settings_soundcloud_hint">Optional key for faster api-v2 search and likes import</string>
+    <string name="library_filter_all">All</string>
+    <string name="library_filter_liked">Liked</string>
+    <string name="library_recent_likes">Recently liked</string>
+    <string name="library_see_all">See all</string>
+    <string name="wave_vibe_title">Vibe</string>
+    <string name="wave_vibe_any">Any</string>
+    <string name="wave_vibe_focus">Focus</string>
+    <string name="wave_vibe_night">Night</string>
+    <string name="wave_vibe_energy">Energy</string>
+    <string name="wave_vibe_chill">Chill</string>
 </resources>

@@ -21,6 +21,7 @@ import com.facet.music.core.wave.WaveOutcome
 import com.facet.music.core.wave.WaveSessionPlan
 import com.facet.music.core.wave.WaveSessionRecord
 import com.facet.music.core.wave.WaveSessionState
+import com.facet.music.core.wave.WaveVibe
 import com.facet.music.data.model.Track
 import com.facet.music.data.repository.ArtistRepository
 import com.facet.music.data.repository.TasteRepository
@@ -86,6 +87,7 @@ class WaveRepositoryImpl @Inject constructor(
         seeds: List<String>,
         mood: WaveMood,
         seedArtistNames: List<String>,
+        vibe: WaveVibe,
     ): Result<WaveSession> = withContext(Dispatchers.IO) {
         runCatching {
             mutex.withLock {
@@ -93,6 +95,16 @@ class WaveRepositoryImpl @Inject constructor(
                 var fresh = engine.startSession(mood = mood, seedArtistNames = seedArtistNames)
                 if (seedArtistNames.isNotEmpty() && fresh.seedTracks.isEmpty()) {
                     fresh = fresh.copy(seedTracks = seedTracksForArtists(seedArtistNames))
+                }
+                if (vibe.seedTags.isNotEmpty()) {
+                    val boostedGenres = fresh.profile.genres.toMutableMap()
+                    vibe.seedTags.forEach { tag ->
+                        boostedGenres[tag] = maxOf(boostedGenres[tag] ?: 0.0, 2.5)
+                    }
+                    fresh = fresh.copy(
+                        seedGenres = (vibe.seedTags + fresh.seedGenres).distinct(),
+                        profile = fresh.profile.copy(genres = boostedGenres),
+                    )
                 }
                 fresh = fresh.copy(excludedTrackKeys = excluded)
                 applyPlan(fresh, seeds)

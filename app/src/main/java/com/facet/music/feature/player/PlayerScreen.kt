@@ -1012,7 +1012,7 @@ fun PlayerScreen(
 
                     if (error != null && !isLyricsMode) {
                         Text(
-                            text = "⚠️ ${stringResource(error.messageRes)}",
+                            text = stringResource(error.messageRes),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),

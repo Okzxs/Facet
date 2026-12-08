@@ -71,17 +71,9 @@ fun SectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 8.dp, top = 28.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 20.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (index != null) {
-            Text(
-                text = index.toString().padStart(2, '0'),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(10.dp))
-        }
         Text(
             text = title,
             style = MaterialTheme.typography.titleLargeEmphasized,

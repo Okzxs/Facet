@@ -46,7 +46,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
@@ -56,6 +59,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Waves
@@ -117,10 +121,11 @@ import com.facet.music.core.wave.WaveExplanation
 import com.facet.music.core.wave.WaveMood
 import com.facet.music.core.wave.WaveReason
 import com.facet.music.core.wave.WaveReasonType
+import com.facet.music.core.wave.WaveVibe
 import com.facet.music.data.model.Track
 import com.facet.music.navigation.LocalBottomDockHeight
 
-private val WaveScreenPadding = 24.dp
+private val WaveScreenPadding = 16.dp
 private val WaveGridGap = 14.dp
 
 @Composable
@@ -183,6 +188,7 @@ fun WaveScreen(
                 CloudReveal(index = 0) {
                     WaveHero(
                         mood = uiState.mood,
+                        vibe = uiState.vibe,
                         trackCount = tracks.size,
                         isGenerating = uiState.isGenerating,
                         onPlay = onHeroPlay,
@@ -196,6 +202,15 @@ fun WaveScreen(
                     WaveMoodSection(
                         mood = uiState.mood,
                         onMood = viewModel::setMood,
+                    )
+                }
+            }
+
+            item(key = "wave_vibe") {
+                CloudReveal(index = 2) {
+                    WaveVibeSection(
+                        vibe = uiState.vibe,
+                        onVibe = viewModel::setVibe,
                     )
                 }
             }
@@ -368,6 +383,7 @@ private fun trackKey(track: Track): String =
 @Composable
 private fun WaveHero(
     mood: WaveMood,
+    vibe: WaveVibe,
     trackCount: Int,
     isGenerating: Boolean,
     onPlay: () -> Unit,
@@ -375,7 +391,7 @@ private fun WaveHero(
 ) {
     val hasTracks = trackCount > 0
     val interactionSource = remember { MutableInteractionSource() }
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = vibeAccentColor(vibe)
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val playLabel = stringResource(
         when {
@@ -388,13 +404,16 @@ private fun WaveHero(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 360.dp),
+            .heightIn(min = 248.dp),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 0.dp,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            WaveCloudBackdrop(modifier = Modifier.matchParentSize())
+            WaveCloudBackdrop(
+                accent = primary,
+                modifier = Modifier.matchParentSize(),
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -405,81 +424,67 @@ private fun WaveHero(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "FACET",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 2.2.sp,
+                        text = stringResource(R.string.wave_title),
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
                         ),
-                        color = primary,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(28.dp)
-                            .height(1.dp)
-                            .background(primary.copy(alpha = 0.45f)),
-                    )
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
                     Surface(
                         shape = PillShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = moodIcon(mood),
+                                imageVector = if (vibe == WaveVibe.ANY) moodIcon(mood) else vibeIcon(vibe),
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(15.dp),
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = moodLabel(mood),
+                                text = if (vibe == WaveVibe.ANY) moodLabel(mood) else vibeLabel(vibe),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
                     }
                 }
 
-                Spacer(Modifier.height(36.dp))
-
-                Text(
-                    text = stringResource(R.string.wave_title),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.wave_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(22.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        modifier = Modifier.size(132.dp),
+                        modifier = Modifier.size(92.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(132.dp)
+                                .size(92.dp)
                                 .clip(CircleShape)
-                                .background(primary.copy(alpha = 0.12f)),
+                                .background(primary.copy(alpha = 0.14f)),
                         )
                         Box(
                             modifier = Modifier
-                                .size(112.dp)
+                                .size(76.dp)
                                 .clip(CircleShape)
                                 .background(primary)
                                 .clickable(
@@ -493,7 +498,7 @@ private fun WaveHero(
                         ) {
                             if (isGenerating) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(28.dp),
                                     color = onPrimary,
                                     strokeWidth = 3.dp,
                                 )
@@ -502,24 +507,24 @@ private fun WaveHero(
                                     imageVector = Icons.Rounded.PlayArrow,
                                     contentDescription = playLabel,
                                     tint = onPrimary,
-                                    modifier = Modifier.size(52.dp),
+                                    modifier = Modifier.size(38.dp),
                                 )
                             }
                         }
                     }
 
-                    Spacer(Modifier.width(20.dp))
+                    Spacer(Modifier.width(16.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = playLabel,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (hasTracks) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = pluralStringResource(
                                     R.plurals.track_count,
@@ -531,7 +536,7 @@ private fun WaveHero(
                             )
                         }
                         if (hasTracks && !isGenerating) {
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(10.dp))
                             WavePillAction(
                                 icon = Icons.Rounded.Refresh,
                                 label = stringResource(R.string.wave_new),
@@ -548,8 +553,20 @@ private fun WaveHero(
 }
 
 @Composable
-private fun WaveCloudBackdrop(modifier: Modifier = Modifier) {
-    val primary = MaterialTheme.colorScheme.primary
+private fun vibeAccentColor(vibe: WaveVibe): Color = when (vibe) {
+    WaveVibe.ANY -> MaterialTheme.colorScheme.primary
+    WaveVibe.FOCUS -> Color(0xFF2E8B7A)
+    WaveVibe.NIGHT -> Color(0xFF5C6BC0)
+    WaveVibe.ENERGY -> Color(0xFFD8603C)
+    WaveVibe.CHILL -> Color(0xFF4F8A5B)
+}
+
+@Composable
+private fun WaveCloudBackdrop(
+    accent: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
+) {
+    val primary = accent
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
     val puff = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -590,7 +607,7 @@ private fun WaveCloudBackdrop(modifier: Modifier = Modifier) {
         val leftRadius = size.width * 0.50f
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(tertiary.copy(alpha = 0.24f), Color.Transparent),
+                colors = listOf(tertiary.copy(alpha = 0.22f), Color.Transparent),
                 center = leftCenter,
                 radius = leftRadius,
             ),
@@ -602,7 +619,7 @@ private fun WaveCloudBackdrop(modifier: Modifier = Modifier) {
         val rightRadius = size.width * 0.46f
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(secondary.copy(alpha = 0.20f), Color.Transparent),
+                colors = listOf(secondary.copy(alpha = 0.18f), Color.Transparent),
                 center = rightCenter,
                 radius = rightRadius,
             ),
@@ -611,14 +628,9 @@ private fun WaveCloudBackdrop(modifier: Modifier = Modifier) {
         )
 
         drawCircle(
-            color = puff.copy(alpha = 0.36f),
-            radius = size.width * 0.24f,
+            color = puff.copy(alpha = 0.32f),
+            radius = size.width * 0.22f,
             center = Offset(size.width * 0.10f, size.height * 0.94f),
-        )
-        drawCircle(
-            color = puff.copy(alpha = 0.26f),
-            radius = size.width * 0.18f,
-            center = Offset(size.width * 0.34f, size.height * 1.02f),
         )
     }
 }
@@ -628,21 +640,13 @@ private fun WaveMoodSection(
     mood: WaveMood,
     onMood: (WaveMood) -> Unit,
 ) {
-    Column(modifier = Modifier.padding(top = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "01",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.wave_mood_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
+    Column(modifier = Modifier.padding(top = 4.dp)) {
+        Text(
+            text = stringResource(R.string.wave_mood_title),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -658,6 +662,67 @@ private fun WaveMoodSection(
         }
     }
 }
+
+@Composable
+private fun WaveVibeSection(
+    vibe: WaveVibe,
+    onVibe: (WaveVibe) -> Unit,
+) {
+    Column {
+        Text(
+            text = stringResource(R.string.wave_vibe_title),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(10.dp))
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(WaveVibe.entries, key = { it.name }) { item ->
+                val selected = vibe == item
+                FilterChip(
+                    selected = selected,
+                    onClick = { onVibe(item) },
+                    shape = PillShape,
+                    label = {
+                        Text(
+                            text = vibeLabel(item),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = vibeIcon(item),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun vibeIcon(vibe: WaveVibe): ImageVector = when (vibe) {
+    WaveVibe.ANY -> Icons.Rounded.Waves
+    WaveVibe.FOCUS -> Icons.Rounded.CenterFocusStrong
+    WaveVibe.NIGHT -> Icons.Rounded.Bedtime
+    WaveVibe.ENERGY -> Icons.Rounded.Bolt
+    WaveVibe.CHILL -> Icons.Rounded.Spa
+}
+
+@Composable
+private fun vibeLabel(vibe: WaveVibe): String = stringResource(
+    when (vibe) {
+        WaveVibe.ANY -> R.string.wave_vibe_any
+        WaveVibe.FOCUS -> R.string.wave_vibe_focus
+        WaveVibe.NIGHT -> R.string.wave_vibe_night
+        WaveVibe.ENERGY -> R.string.wave_vibe_energy
+        WaveVibe.CHILL -> R.string.wave_vibe_chill
+    },
+)
 
 @Composable
 private fun WaveMoodChip(
@@ -821,18 +886,12 @@ private fun WaveQueueHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 18.dp),
+            .padding(top = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "02",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
             text = stringResource(R.string.wave_in_wave),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

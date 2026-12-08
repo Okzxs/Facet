@@ -7,6 +7,7 @@ import com.facet.music.core.player.QueueOrigin
 import com.facet.music.core.wave.WaveCandidateDetails
 import com.facet.music.core.wave.WaveExplanation
 import com.facet.music.core.wave.WaveMood
+import com.facet.music.core.wave.WaveVibe
 import com.facet.music.data.model.Track
 import com.facet.music.core.text.MusicNormalizer
 import com.facet.music.data.repository.LastFmRepository
@@ -34,6 +35,7 @@ data class WaveUiState(
     val fromSimilar: Int = 0,
     val genres: List<String> = emptyList(),
     val mood: WaveMood = WaveMood.BALANCE,
+    val vibe: WaveVibe = WaveVibe.ANY,
     val details: Map<String, WaveCandidateDetails> = emptyMap(),
     val isExhausted: Boolean = false,
     val error: String? = null,
@@ -128,6 +130,14 @@ class WaveViewModel @Inject constructor(
         }
     }
 
+    fun setVibe(vibe: WaveVibe) {
+        if (_uiState.value.vibe == vibe) return
+        _uiState.update { it.copy(vibe = vibe) }
+        if (!_uiState.value.isGenerating && _uiState.value.tracks.isNotEmpty()) {
+            launchGeneration(seedArtists = emptyList())
+        }
+    }
+
     private fun launchGeneration(seedArtists: List<String>) {
         viewModelScope.launch {
             _uiState.update {
@@ -149,6 +159,7 @@ class WaveViewModel @Inject constructor(
             val start = waveRepository.startSession(
                 mood = _uiState.value.mood,
                 seedArtistNames = seedArtists,
+                vibe = _uiState.value.vibe,
             )
             start.onSuccess {
                 waveRepository.nextBatch()

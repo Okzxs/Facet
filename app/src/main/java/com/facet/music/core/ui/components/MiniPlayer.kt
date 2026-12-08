@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +51,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -112,6 +118,9 @@ internal fun FloatingMiniPlayer(
     showClose: Boolean = true,
     showProgress: Boolean = true,
     embedded: Boolean = false,
+    onPullExpandStart: () -> Unit = {},
+    onPullExpandDelta: (Float) -> Unit = {},
+    onPullExpandEnd: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -129,6 +138,9 @@ internal fun FloatingMiniPlayer(
     val latestFraction = rememberUpdatedState(currentFraction)
     val latestNext = rememberUpdatedState(onNext)
     val latestPrevious = rememberUpdatedState(onPrevious)
+    val latestPullStart = rememberUpdatedState(onPullExpandStart)
+    val latestPullDelta = rememberUpdatedState(onPullExpandDelta)
+    val latestPullEnd = rememberUpdatedState(onPullExpandEnd)
 
     val stateText = stringResource(
         when {
@@ -158,6 +170,50 @@ internal fun FloatingMiniPlayer(
             .background(surfaceColor, shape)
             .clip(shape)
             .onSizeChanged { widthState.floatValue = it.width.toFloat() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var pullingUp = false
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    val tracker = VelocityTracker()
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.changedToUpIgnoreConsumed()) {
+                                if (pullingUp) change.consume()
+                                break
+                            }
+                            if (!change.pressed) break
+                            val delta = change.positionChange()
+                            totalDx += delta.x
+                            totalDy += delta.y
+                            if (!pullingUp) {
+                                val slop = viewConfiguration.touchSlop
+                                if (abs(totalDy) < slop && abs(totalDx) < slop) continue
+                                if (abs(totalDx) >= abs(totalDy) || totalDy >= 0f) {
+                                    return@awaitEachGesture
+                                }
+                                pullingUp = true
+                                latestPullStart.value()
+                                latestPullDelta.value(totalDy)
+                            } else {
+                                latestPullDelta.value(delta.y)
+                            }
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            change.consume()
+                        }
+                        if (pullingUp) {
+                            latestPullEnd.value(tracker.calculateVelocity().y)
+                        }
+                    } finally {
+                        if (pullingUp) {
+                            pullingUp = false
+                        }
+                    }
+                }
+            }
             .draggable(
                 state = draggableState,
                 orientation = Orientation.Horizontal,

@@ -141,22 +141,23 @@ data class ThemeProfile(
 
         fun defaults(theme: ThemeFamily): ThemeProfile = when (theme) {
             ThemeFamily.CLASSIC -> ThemeProfile(
-                themeMode = ThemeMode.LIGHT.name,
-                paletteMode = "NIGHT_JAZZ",
-                shapeStyle = "SOFT",
+                themeMode = ThemeMode.SYSTEM.name,
+                paletteMode = "SIGNATURE",
+                shapeStyle = "DEFAULT",
+                dockStyle = AppSettings.DOCK_ATTACHED,
                 homeHeroStyle = AppSettings.HERO_MINIMAL,
                 homeSectionOrder = listOf(
                     AppSettings.SECTION_HERO,
                     AppSettings.SECTION_RECENT,
+                    AppSettings.SECTION_RECOMMENDATIONS,
                     AppSettings.SECTION_CHARTS,
                     AppSettings.SECTION_NEW_RELEASES,
                     AppSettings.SECTION_GENRES,
-                    AppSettings.SECTION_RECOMMENDATIONS,
                     AppSettings.SECTION_FORGOTTEN,
                     AppSettings.SECTION_FRESH_LIKES,
                     AppSettings.SECTION_MEMORIES,
                 ),
-                playerLayout = AppSettings.LAYOUT_SIDE,
+                playerLayout = AppSettings.LAYOUT_ARTWORK,
                 playerBackdrop = AppSettings.BACKDROP_SOLID,
                 glassLevel = GlassLevel.OFF.key,
                 transitionStyle = AppSettings.TRANSITION_SPOTIFY,
@@ -165,19 +166,22 @@ data class ThemeProfile(
 
             ThemeFamily.CLOUD -> ThemeProfile(
                 themeMode = ThemeMode.SYSTEM.name,
-                paletteMode = "SIGNATURE",
+                paletteMode = "DYNAMIC",
                 shapeStyle = "DEFAULT",
+                dockStyle = AppSettings.DOCK_FLOATING,
                 homeHeroStyle = AppSettings.HERO_MINIMAL,
-                glassLevel = GlassLevel.OFF.key,
+                playerLayout = AppSettings.LAYOUT_ARTWORK,
+                playerBackdrop = AppSettings.BACKDROP_COVER,
+                glassLevel = GlassLevel.TINT.key,
                 transitionStyle = AppSettings.TRANSITION_CLOUD,
                 appTheme = ThemeFamily.CLOUD.key,
             ).sanitized()
 
             ThemeFamily.FLOW -> ThemeProfile(
-                themeMode = ThemeMode.LIGHT.name,
+                themeMode = ThemeMode.SYSTEM.name,
                 paletteMode = "DYNAMIC",
                 shapeStyle = "ROUND",
-                dockStyle = AppSettings.DOCK_ATTACHED,
+                dockStyle = AppSettings.DOCK_FLOATING,
                 homeHeroStyle = AppSettings.HERO_MINIMAL,
                 homeSectionOrder = listOf(
                     AppSettings.SECTION_RECOMMENDATIONS,
@@ -192,7 +196,8 @@ data class ThemeProfile(
                 playerLayout = AppSettings.LAYOUT_IMMERSIVE,
                 playerBackdrop = AppSettings.BACKDROP_COVER,
                 progressStyle = AppSettings.PROGRESS_WAVE,
-                glassLevel = GlassLevel.OFF.key,
+                glassLevel = GlassLevel.LIQUID.key,
+                glassIntensity = 1.0f,
                 transitionStyle = AppSettings.TRANSITION_YANDEX,
                 appTheme = ThemeFamily.FLOW.key,
             ).sanitized()
