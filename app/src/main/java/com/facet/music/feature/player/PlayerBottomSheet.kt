@@ -116,7 +116,7 @@ class PlayerSheetState(
     var isDragging by mutableStateOf(false)
         private set
 
-    private val animatable = Animatable(0f)
+    private val animatable = Animatable(if (initialAnchor == PlayerSheetAnchor.HIDDEN) 10_000f else 0f)
     private var settleJob: Job? = null
 
     val collapsedOffsetPx: Float

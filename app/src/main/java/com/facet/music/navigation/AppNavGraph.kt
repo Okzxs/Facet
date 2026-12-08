@@ -23,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -494,8 +498,30 @@ fun AppNavGraph(
         ) {
             val sharedScope = this
             Box(modifier = Modifier.fillMaxSize()) {
+                val showDockOrMini = (showBottomBar && !wideLayout) || showMiniPlayer
+                if (showDockOrMini && navBarHeightPx > 0) {
+                    val scrimBg = MaterialTheme.colorScheme.background
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(bottomDockHeight + 28.dp)
+                            .graphicsLayer {
+                                alpha = (1f - bgProgress * 1.6f).coerceIn(0f, 1f)
+                            }
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color.Transparent,
+                                        0.45f to scrimBg.copy(alpha = 0.65f),
+                                        1.0f to scrimBg.copy(alpha = 0.96f),
+                                    ),
+                                ),
+                            ),
+                    )
+                }
                 AnimatedVisibility(
-                    visible = (showBottomBar && !wideLayout) || showMiniPlayer,
+                    visible = showDockOrMini,
                     enter = fadeIn(animationSpec = Motion.effectsDefault()) + scaleIn(
                         initialScale = 0.96f,
                         transformOrigin = TransformOrigin(0.5f, 1f),

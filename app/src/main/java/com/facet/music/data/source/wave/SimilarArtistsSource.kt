@@ -154,7 +154,7 @@ class SimilarArtistsSource @Inject constructor(
         const val TOP_TRACKS_PAGES = 2
         const val TRACKS_MIN = 1
         const val TRACKS_MAX = 2
-        const val RESOLVE_BUDGET = 4
+        const val RESOLVE_BUDGET = 6
         const val FALLBACK_ARTISTS = 2
         const val FALLBACK_TRACKS = 2
         const val REQUEST_TIMEOUT_MS = 4_000L

@@ -412,6 +412,26 @@ class WaveEngineTest {
     }
 
     @Test
+    fun `artist radio allows up to twenty five percent of focal artist in batch of ten`() = runBlocking {
+        val focal = (1..5).map { track("focal-$it", "Focal Band") }
+        val others = (1..12).map { track("other-$it", "Other Band $it") }
+        val radioPlan = plan.copy(
+            isRadio = true,
+            radioArtistKey = "focal band",
+            profile = WaveTasteProfile(artists = mapOf("focal band" to 1.0)),
+        )
+        val engine = engine(
+            store = FakeHistoryStore(WaveHistory()),
+            candidates = (focal + others).map { Candidate(it, CandidateOrigin.RELATED, it.id) },
+        )
+
+        val result = engine.nextBatch(radioPlan, WaveSessionState(), 10)
+        val focalCount = result.tracks.count { it.artist == "Focal Band" }
+
+        assertTrue("focalCount=$focalCount", focalCount in 2..3)
+    }
+
+    @Test
     fun `source exception or timeout does not fail wave and shortage triggers retry`() = runBlocking {
         var calls = 0
         val failingSource = object : CandidateSource {

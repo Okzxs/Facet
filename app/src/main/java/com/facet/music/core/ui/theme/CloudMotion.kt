@@ -125,10 +125,11 @@ fun CloudReveal(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    var visible by remember { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(index == 0) }
     val density = LocalDensity.current
     val offsetPx = with(density) { 28.dp.roundToPx() }
     LaunchedEffect(Unit) {
+        if (index == 0) return@LaunchedEffect
         delay((index.coerceIn(0, 14) * 55).toLong())
         visible = true
     }

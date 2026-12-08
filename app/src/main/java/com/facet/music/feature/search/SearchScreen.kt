@@ -458,12 +458,12 @@ private fun SourceSwitcher(
     Column(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 6.dp)
+                    .padding(end = 8.dp)
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -995,40 +995,32 @@ private fun IdleState(
     query: String,
     serviceName: String,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = LocalBottomDockHeight.current + 88.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    if (query.isEmpty()) {
         Box(
             modifier = Modifier
-                .size(88.dp)
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(bottom = LocalBottomDockHeight.current),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(38.dp),
+            Text(
+                text = stringResource(R.string.search_idle_hint, serviceName),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                textAlign = TextAlign.Center,
             )
         }
-        Spacer(Modifier.height(18.dp))
+        return
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 20.dp)
+            .padding(bottom = LocalBottomDockHeight.current),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         Text(
-            text = stringResource(R.string.search_idle_title),
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (query.isEmpty()) {
-                stringResource(R.string.search_idle_hint, serviceName)
-            } else {
-                stringResource(R.string.search_idle_hint_short)
-            },
+            text = stringResource(R.string.search_idle_hint_short),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

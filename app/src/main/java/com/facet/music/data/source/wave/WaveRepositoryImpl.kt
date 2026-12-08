@@ -372,10 +372,10 @@ class WaveRepositoryImpl @Inject constructor(
                 val genreKey = MusicNormalizer.normalizeWords(track.genre.orEmpty())
                     .takeIf { it.isNotBlank() }
                 val artists = currentPlan.profile.artists.toMutableMap()
-                artists[artistKey] = ((artists[artistKey] ?: 0.0) + delta).coerceIn(-10.0, 10.0)
+                artists[artistKey] = ((artists[artistKey] ?: 0.0) + delta * 0.15).coerceIn(0.0, 1.0)
                 val genres = currentPlan.profile.genres.toMutableMap()
                 if (genreKey != null) {
-                    genres[genreKey] = ((genres[genreKey] ?: 0.0) + delta).coerceIn(-10.0, 10.0)
+                    genres[genreKey] = ((genres[genreKey] ?: 0.0) + delta * 0.15).coerceIn(0.0, 1.0)
                 }
                 plan = currentPlan.copy(
                     profile = currentPlan.profile.copy(artists = artists, genres = genres),
@@ -533,6 +533,13 @@ class WaveRepositoryImpl @Inject constructor(
                     seed
                 }
             },
+            seedArtists = current.seedArtists.map { artist ->
+                if (artist.key == seedKey) {
+                    artist.copy(weight = (artist.weight * factor).coerceIn(0.05, 8.0))
+                } else {
+                    artist
+                }
+            },
         )
     }
 
@@ -548,9 +555,13 @@ class WaveRepositoryImpl @Inject constructor(
         }
         if (fastSkipSeedCount >= DISABLE_SEED_SKIPS) {
             val effective = plan ?: currentPlan
-            plan = effective.copy(seedTracks = effective.seedTracks.filterNot {
-                it.trackKey == seedKey || it.artistKey == seedKey
-            })
+            val remainingArtists = effective.seedArtists.filterNot { it.key == seedKey }
+            plan = effective.copy(
+                seedTracks = effective.seedTracks.filterNot {
+                    it.trackKey == seedKey || it.artistKey == seedKey
+                },
+                seedArtists = if (remainingArtists.isNotEmpty()) remainingArtists else effective.seedArtists,
+            )
         }
     }
 

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -410,9 +411,12 @@ fun LibraryScreen(
                     actionLabel = stringResource(R.string.library_import_short),
                     actionIcon = Icons.Rounded.AddLink,
                     onAction = onImportClick,
-                    secondaryActionIcon = Icons.Rounded.Link,
-                    secondaryActionContentDescription = stringResource(R.string.import_link_title),
-                    onSecondaryAction = { showImportDialog = true },
+                    secondaryActionIcon = Icons.Rounded.Add,
+                    secondaryActionContentDescription = stringResource(R.string.playlist_create),
+                    onSecondaryAction = {
+                        newPlaylistName = ""
+                        showCreateDialog = true
+                    },
                 )
             }
 
@@ -661,38 +665,39 @@ private fun DownloadsEmptyCard(onOpenSearch: () -> Unit) {
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Rounded.DownloadDone,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.library_downloaded_empty_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.library_downloaded_empty_message),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            FilledTonalButton(
-                onClick = onOpenSearch,
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.library_downloaded_empty_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = stringResource(R.string.library_downloaded_empty_message),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.library_find_music))
+                FilledTonalButton(
+                    onClick = onOpenSearch,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = stringResource(R.string.library_find_music),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

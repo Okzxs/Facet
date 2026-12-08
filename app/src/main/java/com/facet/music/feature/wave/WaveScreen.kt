@@ -6,6 +6,7 @@
 
 package com.facet.music.feature.wave
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -552,13 +553,32 @@ private fun WaveCloudBackdrop(modifier: Modifier = Modifier) {
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
     val puff = MaterialTheme.colorScheme.surfaceContainerHighest
+    val transition = rememberInfiniteTransition(label = "waveAura")
+    val driftA by transition.animateFloat(
+        initialValue = -0.06f,
+        targetValue = 0.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 8500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "waveDriftA",
+    )
+    val driftB by transition.animateFloat(
+        initialValue = 0.05f,
+        targetValue = -0.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 11500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "waveDriftB",
+    )
 
     Canvas(modifier = modifier) {
-        val topCenter = Offset(size.width * 0.84f, size.height * 0.10f)
-        val topRadius = size.width * 0.58f
+        val topCenter = Offset(size.width * (0.82f + driftA), size.height * (0.14f + driftB))
+        val topRadius = size.width * 0.64f
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(primary.copy(alpha = 0.26f), Color.Transparent),
+                colors = listOf(primary.copy(alpha = 0.34f), Color.Transparent),
                 center = topCenter,
                 radius = topRadius,
             ),
@@ -566,11 +586,11 @@ private fun WaveCloudBackdrop(modifier: Modifier = Modifier) {
             center = topCenter,
         )
 
-        val leftCenter = Offset(size.width * 0.06f, size.height * 0.52f)
-        val leftRadius = size.width * 0.44f
+        val leftCenter = Offset(size.width * (0.12f - driftB), size.height * (0.54f + driftA))
+        val leftRadius = size.width * 0.50f
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(tertiary.copy(alpha = 0.20f), Color.Transparent),
+                colors = listOf(tertiary.copy(alpha = 0.24f), Color.Transparent),
                 center = leftCenter,
                 radius = leftRadius,
             ),
@@ -578,11 +598,11 @@ private fun WaveCloudBackdrop(modifier: Modifier = Modifier) {
             center = leftCenter,
         )
 
-        val rightCenter = Offset(size.width * 0.92f, size.height * 0.74f)
-        val rightRadius = size.width * 0.42f
+        val rightCenter = Offset(size.width * (0.88f + driftB), size.height * (0.76f - driftA))
+        val rightRadius = size.width * 0.46f
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(secondary.copy(alpha = 0.16f), Color.Transparent),
+                colors = listOf(secondary.copy(alpha = 0.20f), Color.Transparent),
                 center = rightCenter,
                 radius = rightRadius,
             ),
@@ -591,19 +611,14 @@ private fun WaveCloudBackdrop(modifier: Modifier = Modifier) {
         )
 
         drawCircle(
-            color = puff.copy(alpha = 0.44f),
-            radius = size.width * 0.26f,
+            color = puff.copy(alpha = 0.36f),
+            radius = size.width * 0.24f,
             center = Offset(size.width * 0.10f, size.height * 0.94f),
         )
         drawCircle(
-            color = puff.copy(alpha = 0.32f),
-            radius = size.width * 0.20f,
-            center = Offset(size.width * 0.34f, size.height * 1.02f),
-        )
-        drawCircle(
-            color = puff.copy(alpha = 0.24f),
+            color = puff.copy(alpha = 0.26f),
             radius = size.width * 0.18f,
-            center = Offset(size.width * 0.86f, size.height * 0.98f),
+            center = Offset(size.width * 0.34f, size.height * 1.02f),
         )
     }
 }
@@ -628,15 +643,16 @@ private fun WaveMoodSection(
             )
         }
         Spacer(Modifier.height(12.dp))
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 20.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(items = WaveMood.entries, key = { it.name }) { item ->
+            WaveMood.entries.forEach { item ->
                 WaveMoodChip(
                     mood = item,
                     selected = mood == item,
                     onClick = { onMood(item) },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -648,10 +664,11 @@ private fun WaveMoodChip(
     mood: WaveMood,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val selectedScale by animateFloatAsState(
-        targetValue = if (selected) 1.05f else 1f,
+        targetValue = if (selected) 1.03f else 1f,
         animationSpec = Motion.bounce<Float>(),
         label = "waveMoodBounce",
     )
@@ -659,7 +676,7 @@ private fun WaveMoodChip(
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = Modifier
+        modifier = modifier
             .graphicsLayer {
                 scaleX = selectedScale
                 scaleY = selectedScale
@@ -679,19 +696,23 @@ private fun WaveMoodChip(
         tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
             Icon(
                 imageVector = moodIcon(mood),
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(17.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = moodLabel(mood),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -957,15 +978,18 @@ private fun WaveTrackCard(
         ) {
             if (hero) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    WaveBentoArtwork(
+                    Text(
+                        text = (index + 1).toString().padStart(2, '0'),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(28.dp),
+                    )
+                    WaveCleanArtwork(
                         track = track,
-                        index = index,
-                        onMenuClick = { menuExpanded = true },
-                        onPlayClick = onClick,
-                        modifier = Modifier.size(64.dp),
+                        modifier = Modifier.size(54.dp),
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -973,26 +997,40 @@ private fun WaveTrackCard(
                             text = track.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = track.artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable(onClick = onArtistClick),
                         )
-                        Spacer(Modifier.height(5.dp))
-                        WaveMetaChip(
-                            text = buildString {
-                                if (track.durationMs > 0) append(formatDuration(track.durationMs))
-                                if (!track.genre.isNullOrBlank()) {
-                                    if (isNotEmpty()) append(" · ")
-                                    append(track.genre)
-                                }
-                            },
+                        Spacer(Modifier.height(2.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .clickable(onClick = onArtistClick),
+                            )
+                            if (track.durationMs > 0) {
+                                Text(
+                                    text = " · ${formatDuration(track.durationMs)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.track_actions_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -1062,6 +1100,34 @@ private fun WaveTrackCard(
                     menuExpanded = false
                     onArtistClick()
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WaveCleanArtwork(
+    track: Track,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.MusicNote,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            modifier = Modifier.size(24.dp),
+        )
+        if (!track.artworkUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = track.artworkUrl,
+                contentDescription = stringResource(R.string.track_artwork_cd, track.title),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

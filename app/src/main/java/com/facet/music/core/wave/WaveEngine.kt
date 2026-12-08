@@ -314,15 +314,20 @@ class WaveEngine(
         val noise = -config.gumbelSigma * ln(-ln(u))
         val novelty = if (playedBefore) 0.0 else 1.0
         val explorationNovelty = novelty + if (!artistKnown) config.newArtistBonus else 0.0
+        val unresolvedPenalty = if (track.streamUrl == null && track.artworkUrl.isNullOrBlank()) {
+            UNRESOLVED_STUB_PENALTY
+        } else {
+            0.0
+        }
 
         fun score(exploration: Boolean): Double =
             config.weightArtistAffinity * candidate.artistAffinity +
                 config.weightGenreAffinity * candidate.genreAffinity +
                 config.weightOriginPrior * candidate.candidate.origin.prior +
-                config.weightNovelty * if (exploration) explorationNovelty else novelty +
+                config.weightNovelty * (if (exploration) explorationNovelty else novelty) +
                 config.weightSeed * seedWeight +
                 config.weightPopularity * popularity -
-                penalty + noise
+                penalty - unresolvedPenalty + noise
 
         val baseScore = score(exploration = false)
         return ScoredCandidate(
@@ -371,28 +376,52 @@ class WaveEngine(
         val slots = buildSlots(size, familiarTarget, explorationTarget, random)
 
         val selected = mutableListOf<ScoredCandidate>()
+        val remainingPrimaryCore = core
+            .filterNot { it.candidate.candidate.origin.exploration }
+            .toMutableList()
         val remainingCore = core.toMutableList()
         val remainingExploration = exploration.toMutableList()
         val remainingFamiliar = familiar.toMutableList()
 
         for ((index, slot) in slots.withIndex()) {
             val first = index == 0 && state.batchNumber == 0
-            val pool = when (slot) {
-                SlotType.CORE -> remainingCore
-                SlotType.EXPLORE -> remainingExploration
-                SlotType.FAMILIAR -> remainingFamiliar
-            }
             val explorationSlot = slot == SlotType.EXPLORE
-            val pick = pick(
-                pool = pool,
-                selected = selected,
-                size = size,
-                plan = plan,
-                state = state,
-                explorationSlot = explorationSlot,
-                firstOfSession = first,
-            ) ?: if (slot != SlotType.CORE) {
-                pick(
+            val pick = when (slot) {
+                SlotType.CORE -> pick(
+                    pool = remainingPrimaryCore,
+                    selected = selected,
+                    size = size,
+                    plan = plan,
+                    state = state,
+                    explorationSlot = false,
+                    firstOfSession = first,
+                ) ?: pick(
+                    pool = remainingCore,
+                    selected = selected,
+                    size = size,
+                    plan = plan,
+                    state = state,
+                    explorationSlot = false,
+                    firstOfSession = first,
+                )
+
+                SlotType.EXPLORE -> pick(
+                    pool = remainingExploration,
+                    selected = selected,
+                    size = size,
+                    plan = plan,
+                    state = state,
+                    explorationSlot = true,
+                    firstOfSession = first,
+                ) ?: pick(
+                    pool = remainingPrimaryCore,
+                    selected = selected,
+                    size = size,
+                    plan = plan,
+                    state = state,
+                    explorationSlot = false,
+                    firstOfSession = false,
+                ) ?: pick(
                     pool = remainingCore,
                     selected = selected,
                     size = size,
@@ -401,12 +430,37 @@ class WaveEngine(
                     explorationSlot = false,
                     firstOfSession = false,
                 )
-            } else {
-                null
+
+                SlotType.FAMILIAR -> pick(
+                    pool = remainingFamiliar,
+                    selected = selected,
+                    size = size,
+                    plan = plan,
+                    state = state,
+                    explorationSlot = false,
+                    firstOfSession = first,
+                ) ?: pick(
+                    pool = remainingPrimaryCore,
+                    selected = selected,
+                    size = size,
+                    plan = plan,
+                    state = state,
+                    explorationSlot = false,
+                    firstOfSession = false,
+                ) ?: pick(
+                    pool = remainingCore,
+                    selected = selected,
+                    size = size,
+                    plan = plan,
+                    state = state,
+                    explorationSlot = false,
+                    firstOfSession = false,
+                )
             } ?: break
 
             selected += pick
             val pickedCandidate = pick.candidate.candidate
+            remainingPrimaryCore.removeAll { it.candidate.candidate.track.id == pickedCandidate.track.id }
             remainingCore.removeAll { it.candidate.candidate.track.id == pickedCandidate.track.id }
             remainingExploration.removeAll {
                 it.candidate.candidate.track.id == pickedCandidate.track.id
@@ -469,17 +523,8 @@ class WaveEngine(
     ): Boolean {
         val artistKey = candidate.candidate.artistKey
         val batchCount = selected.count { it.candidate.artistKey == artistKey }
-        val rollingWindow = (state.recentArtistKeys.takeLast(ROLLING_TWENTY - 1) +
-            selected.map { it.candidate.artistKey })
-            .takeLast(ROLLING_TWENTY - 1)
-        val rollingCount = rollingWindow.count { it == artistKey }
-        if (batchCount >= artistLimit || rollingCount >= config.artistMaxPerTwenty) return false
-        val window = (state.recentArtistKeys.takeLast(config.artistWindow - 1) +
-            selected.map { it.candidate.artistKey })
-            .takeLast(config.artistWindow - 1)
-        if (window.any { it == artistKey }) return false
-
-        if (plan.isRadio && plan.radioArtistKey == artistKey) {
+        val isRadioFocalArtist = plan.isRadio && plan.radioArtistKey == artistKey
+        if (isRadioFocalArtist) {
             val radioCap = ceil(size * RADIO_ARTIST_SHARE).toInt().coerceAtLeast(1)
             if (batchCount >= radioCap) return false
             if ((state.recentArtistKeys.takeLast(RADIO_ARTIST_WINDOW - 1) +
@@ -489,6 +534,16 @@ class WaveEngine(
             ) {
                 return false
             }
+        } else {
+            val rollingWindow = (state.recentArtistKeys.takeLast(ROLLING_TWENTY - 1) +
+                selected.map { it.candidate.artistKey })
+                .takeLast(ROLLING_TWENTY - 1)
+            val rollingCount = rollingWindow.count { it == artistKey }
+            if (batchCount >= artistLimit || rollingCount >= config.artistMaxPerTwenty) return false
+            val window = (state.recentArtistKeys.takeLast(config.artistWindow - 1) +
+                selected.map { it.candidate.artistKey })
+                .takeLast(config.artistWindow - 1)
+            if (window.any { it == artistKey }) return false
         }
 
         val seedKey = candidate.candidate.candidate.seedKey
@@ -713,5 +768,6 @@ class WaveEngine(
         const val FIRST_TRACK_AFFINITY_BONUS = 0.25
         const val RADIO_ARTIST_SHARE = 0.25
         const val RADIO_ARTIST_WINDOW = 4
+        const val UNRESOLVED_STUB_PENALTY = 0.18
     }
 }
