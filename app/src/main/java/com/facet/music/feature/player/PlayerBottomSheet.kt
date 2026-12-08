@@ -72,33 +72,12 @@ internal fun resolveTargetSheetAnchor(
     hiddenOffsetPx: Float,
 ): PlayerSheetAnchor {
     if (hiddenOffsetPx <= 0f) return PlayerSheetAnchor.HIDDEN
-    val fastUp = velocityY < -900f
-    val fastDown = velocityY > 900f
-    val veryFastDown = velocityY > 2100f
-
-    if (veryFastDown) return PlayerSheetAnchor.HIDDEN
-    if (fastUp) {
-        return if (offsetPx > collapsedOffsetPx + 24f) {
-            PlayerSheetAnchor.COLLAPSED
-        } else {
-            PlayerSheetAnchor.EXPANDED
-        }
-    }
-    if (fastDown) {
-        return if (offsetPx < collapsedOffsetPx * 0.75f) {
-            PlayerSheetAnchor.COLLAPSED
-        } else {
-            PlayerSheetAnchor.HIDDEN
-        }
-    }
-
-    val expandedDist = abs(offsetPx)
-    val collapsedDist = abs(offsetPx - collapsedOffsetPx)
-    val hiddenDist = abs(offsetPx - hiddenOffsetPx)
-    return when {
-        expandedDist <= collapsedDist && expandedDist <= hiddenDist -> PlayerSheetAnchor.EXPANDED
-        collapsedDist <= hiddenDist -> PlayerSheetAnchor.COLLAPSED
-        else -> PlayerSheetAnchor.HIDDEN
+    if (velocityY > 620f) return PlayerSheetAnchor.HIDDEN
+    if (velocityY < -620f) return PlayerSheetAnchor.EXPANDED
+    return if (offsetPx >= hiddenOffsetPx * DISMISS_FRACTION) {
+        PlayerSheetAnchor.HIDDEN
+    } else {
+        PlayerSheetAnchor.EXPANDED
     }
 }
 
@@ -231,8 +210,11 @@ class PlayerSheetState(
 
     companion object {
         const val COLLAPSED_OFFSET_FRACTION = 0.38f
+        const val DISMISS_FRACTION = 0.28f
     }
 }
+
+private const val DISMISS_FRACTION = PlayerSheetState.DISMISS_FRACTION
 
 @Composable
 fun rememberPlayerSheetState(
@@ -286,16 +268,20 @@ fun AnchoredPlayerSheetHost(
                     },
             )
 
-            val cornerProgress = (1f - ((sheetState.expandProgress - 0.88f) / 0.12f)).coerceIn(0f, 1f)
-            val topCornerRadius = (28f * cornerProgress).dp
-            val contentRevealAlpha = ((sheetState.expandProgress - 0.08f) / 0.34f).coerceIn(0f, 1f)
+            val expand = sheetState.expandProgress
+            val cornerProgress = (1f - ((expand - 0.86f) / 0.14f)).coerceIn(0f, 1f)
+            val topCornerRadius = (32f * cornerProgress).dp
+            val sheetRevealAlpha = ((expand - 0.14f) / 0.42f).coerceIn(0f, 1f)
+            val sheetScale = 0.94f + 0.06f * expand
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationY = sheetState.offsetPx
-                        alpha = contentRevealAlpha
+                        translationY = sheetState.offsetPx * 0.72f
+                        scaleX = sheetScale
+                        scaleY = sheetScale
+                        alpha = sheetRevealAlpha
                     }
                     .clip(RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius))
                     .background(MaterialTheme.colorScheme.background)
@@ -306,10 +292,9 @@ fun AnchoredPlayerSheetHost(
                                 pass = PointerEventPass.Initial,
                             )
                             val height = sheetState.containerHeightPx
-                            val inBottomControlZone = height > 0f && down.position.y > height * 0.64f
-                            if (inBottomControlZone && sheetState.currentAnchor == PlayerSheetAnchor.EXPANDED) {
-                                return@awaitEachGesture
-                            }
+                            val inSliderBand = height > 0f &&
+                                down.position.y > height * 0.64f &&
+                                down.position.y < height * 0.78f
                             var dragStarted = false
                             var totalDx = 0f
                             var totalDy = 0f
@@ -329,6 +314,9 @@ fun AnchoredPlayerSheetHost(
                                     if (!dragStarted) {
                                         val slop = viewConfiguration.touchSlop
                                         if (abs(totalDy) < slop && abs(totalDx) < slop) continue
+                                        if (inSliderBand && abs(totalDx) > abs(totalDy) * 0.6f) {
+                                            return@awaitEachGesture
+                                        }
                                         if (abs(totalDx) > abs(totalDy)) {
                                             return@awaitEachGesture
                                         }

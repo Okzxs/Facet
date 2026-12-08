@@ -180,22 +180,23 @@ fun CloudBottomShelf(
             }
             if (showDock) {
                 val dockShape = RoundedCornerShape(percent = 50)
-                GlassShelfSurface(
-                    shape = dockShape,
-                    glassLevel = glassLevel,
-                    intensity = intensity,
-                    hazeState = hazeState,
-                    base = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ExpressiveBottomDock(
+                    items = items,
+                    selectedRoute = selectedRoute,
+                    onSelect = onSelect,
+                    labels = labels,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ExpressiveBottomDock(
-                        items = items,
-                        selectedRoute = selectedRoute,
-                        onSelect = onSelect,
-                        labels = labels,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                    )
-                }
+                    barBackground = { bgModifier ->
+                        GlassShelfSurface(
+                            shape = dockShape,
+                            glassLevel = glassLevel,
+                            intensity = intensity,
+                            hazeState = hazeState,
+                            base = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = bgModifier,
+                        ) {}
+                    },
+                )
             }
         }
         return

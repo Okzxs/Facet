@@ -54,6 +54,7 @@ class PlayerDockState {
     var sheetOffsetProvider: () -> Float by mutableStateOf({ 0f })
 
     private var cachedHeroRect: Rect? = null
+    private var cachedMiniRect: Rect? = null
 
     fun reportHost(coords: LayoutCoordinates) {
         hostCoords = coords
@@ -62,6 +63,16 @@ class PlayerDockState {
     fun reportMiniArt(coords: LayoutCoordinates, corner: Dp) {
         miniCoords = coords
         miniArtCorner = corner
+        if (openFraction() <= 0.02f) {
+            val host = hostCoords?.takeIf { it.isAttached } ?: return
+            if (coords.isAttached && coords.size.width > 0 && coords.size.height > 0) {
+                val topLeft = host.localPositionOf(coords, Offset.Zero)
+                cachedMiniRect = Rect(
+                    offset = topLeft,
+                    size = Size(coords.size.width.toFloat(), coords.size.height.toFloat()),
+                )
+            }
+        }
     }
 
     fun releaseMiniArt(coords: LayoutCoordinates) {
@@ -72,11 +83,10 @@ class PlayerDockState {
         heroCoords = coords
         heroArtCorner = corner
         val host = hostCoords?.takeIf { it.isAttached } ?: return
-        if (coords.isAttached && coords.size.width > 0 && coords.size.height > 0) {
-            val offset = sheetOffsetProvider()
+        if (coords.isAttached && coords.size.width > 0 && coords.size.height > 0 && openFraction() >= 0.96f) {
             val pos = host.localPositionOf(coords, Offset.Zero)
             cachedHeroRect = Rect(
-                offset = Offset(pos.x, pos.y - offset),
+                offset = pos,
                 size = Size(coords.size.width.toFloat(), coords.size.height.toFloat()),
             )
         }
@@ -88,37 +98,43 @@ class PlayerDockState {
 
     fun openFraction(): Float = progressProvider().coerceIn(0f, 1f)
 
-    fun hasMiniArt(): Boolean = miniCoords?.isAttached == true && hostCoords?.isAttached == true
+    fun hasMiniArt(): Boolean =
+        (miniCoords?.isAttached == true || cachedMiniRect != null) && hostCoords?.isAttached == true
 
     fun miniRectInHost(): Rect? {
-        val host = hostCoords?.takeIf { it.isAttached } ?: return null
-        val mini = miniCoords?.takeIf { it.isAttached } ?: return null
-        if (mini.size.width <= 0 || mini.size.height <= 0) return null
+        if (openFraction() > 0.02f) {
+            cachedMiniRect?.let { return it }
+        }
+        val host = hostCoords?.takeIf { it.isAttached } ?: return cachedMiniRect
+        val mini = miniCoords?.takeIf { it.isAttached } ?: return cachedMiniRect
+        if (mini.size.width <= 0 || mini.size.height <= 0) return cachedMiniRect
         val topLeft = host.localPositionOf(mini, Offset.Zero)
         val bottomRight = host.localPositionOf(
             mini,
             Offset(mini.size.width.toFloat(), mini.size.height.toFloat()),
         )
-        return Rect(topLeft, bottomRight)
+        return Rect(topLeft, bottomRight).also {
+            if (openFraction() <= 0.02f) cachedMiniRect = it
+        }
     }
 
     fun heroRectInHost(hostWidthPx: Float, hostHeightPx: Float): Rect {
+        cachedHeroRect?.let { return it }
         val host = hostCoords?.takeIf { it.isAttached }
         val hero = heroCoords?.takeIf { it.isAttached }
         if (host != null && hero != null && hero.size.width > 0 && hero.size.height > 0) {
             val offset = sheetOffsetProvider()
             val pos = host.localPositionOf(hero, Offset.Zero)
             val rect = Rect(
-                offset = Offset(pos.x, pos.y - offset),
+                offset = Offset(pos.x, pos.y - offset * 0.72f),
                 size = Size(hero.size.width.toFloat(), hero.size.height.toFloat()),
             )
             cachedHeroRect = rect
             return rect
         }
-        cachedHeroRect?.let { return it }
         val side = (hostWidthPx - hostWidthPx * 0.14f).coerceAtLeast(120f)
         val left = (hostWidthPx - side) / 2f
-        val top = hostHeightPx * 0.14f
+        val top = hostHeightPx * 0.13f
         return Rect(Offset(left, top), Size(side, side))
     }
 

@@ -532,8 +532,7 @@ fun AppNavGraph(
                     .align(Alignment.BottomCenter)
                     .graphicsLayer {
                         if (bgProgress > 0.001f) {
-                            translationY = navBarHeightPx * bgProgress * 0.9f
-                            alpha = (1f - bgProgress * 1.4f).coerceIn(0f, 1f)
+                            alpha = (1f - bgProgress * 1.85f).coerceIn(0f, 1f)
                         }
                     }
                     .onSizeChanged { size -> navBarHeightPx = size.height },

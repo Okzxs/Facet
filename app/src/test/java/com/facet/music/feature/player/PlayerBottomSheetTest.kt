@@ -9,20 +9,9 @@ class PlayerBottomSheetTest {
     private val collapsed = hidden * PlayerSheetState.COLLAPSED_OFFSET_FRACTION
 
     @Test
-    fun `fast upward fling from near bottom settles to collapsed`() {
+    fun `fast upward fling settles straight to expanded`() {
         val target = resolveTargetSheetAnchor(
             offsetPx = 1500f,
-            velocityY = -1200f,
-            collapsedOffsetPx = collapsed,
-            hiddenOffsetPx = hidden,
-        )
-        assertEquals(PlayerSheetAnchor.COLLAPSED, target)
-    }
-
-    @Test
-    fun `fast upward fling from collapsed settles to expanded`() {
-        val target = resolveTargetSheetAnchor(
-            offsetPx = collapsed,
             velocityY = -1200f,
             collapsedOffsetPx = collapsed,
             hiddenOffsetPx = hidden,
@@ -31,14 +20,14 @@ class PlayerBottomSheetTest {
     }
 
     @Test
-    fun `moderate downward fling from expanded settles to collapsed`() {
+    fun `downward fling dismisses straight to hidden without middle stop`() {
         val target = resolveTargetSheetAnchor(
             offsetPx = 180f,
             velocityY = 1200f,
             collapsedOffsetPx = collapsed,
             hiddenOffsetPx = hidden,
         )
-        assertEquals(PlayerSheetAnchor.COLLAPSED, target)
+        assertEquals(PlayerSheetAnchor.HIDDEN, target)
     }
 
     @Test
@@ -53,13 +42,13 @@ class PlayerBottomSheetTest {
     }
 
     @Test
-    fun `slow release picks nearest anchor`() {
+    fun `slow release picks expanded or hidden directly`() {
         assertEquals(
             PlayerSheetAnchor.EXPANDED,
             resolveTargetSheetAnchor(120f, 0f, collapsed, hidden),
         )
         assertEquals(
-            PlayerSheetAnchor.COLLAPSED,
+            PlayerSheetAnchor.HIDDEN,
             resolveTargetSheetAnchor(collapsed + 40f, 0f, collapsed, hidden),
         )
         assertEquals(

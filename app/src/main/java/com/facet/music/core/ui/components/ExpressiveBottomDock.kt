@@ -1,5 +1,6 @@
 package com.facet.music.core.ui.components
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -11,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,13 +44,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,6 +66,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -68,8 +74,8 @@ import com.facet.music.core.ui.theme.GlassLevel
 import com.facet.music.core.ui.theme.LocalFacetStyle
 import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.ThemeFamily
-import com.facet.music.core.ui.theme.glassRimBorder
-import com.facet.music.core.ui.theme.liquidLens
+import com.facet.music.core.ui.theme.liquidGlassDispersionLens
+import com.facet.music.core.ui.theme.liquidGlassHighlightRim
 import com.facet.music.navigation.BottomNavItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -85,9 +91,7 @@ enum class DockLabels {
 }
 
 private const val LARGE_FONT_SCALE = 1.6f
-private const val PILL_REST_SCALE = 1.0f
-private const val PILL_LIFT_SCALE_X = 1.12f
-private const val PILL_LIFT_SCALE_Y = 1.16f
+private val PILL_GROW_HEIGHT = 14.dp
 private const val PILL_MAX_STRETCH = 0.14f
 
 private class DockGlassPillMotion(
@@ -102,6 +106,8 @@ private class DockGlassPillMotion(
     val position: Float get() = positionAnim.value
     val lift: Float get() = liftAnim.value
     val stretch: Float get() = stretchAnim.value
+    val isFlat: Boolean get() = !dragging && liftAnim.value < 0.015f
+
     var dragging by mutableStateOf(false)
         private set
 
@@ -123,8 +129,8 @@ private class DockGlassPillMotion(
         motionJob = scope.launch {
             coroutineScope {
                 launch {
-                    liftAnim.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 550f))
-                    liftAnim.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 360f))
+                    liftAnim.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 560f))
+                    liftAnim.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 320f))
                 }
                 launch {
                     stretchAnim.animateTo(1f, tween(110))
@@ -147,7 +153,7 @@ private class DockGlassPillMotion(
         motionJob?.cancel()
         dragging = true
         scope.launch {
-            liftAnim.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 480f))
+            liftAnim.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 460f))
         }
     }
 
@@ -173,7 +179,7 @@ private class DockGlassPillMotion(
                     )
                 }
                 launch {
-                    liftAnim.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 380f))
+                    liftAnim.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 340f))
                 }
                 launch {
                     stretchAnim.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 360f))
@@ -190,6 +196,7 @@ fun ExpressiveBottomDock(
     onSelect: (BottomNavItem) -> Unit,
     modifier: Modifier = Modifier,
     labels: DockLabels = DockLabels.ALWAYS,
+    barBackground: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val fontScale = LocalDensity.current.fontScale
     val effectiveLabels = if (fontScale >= LARGE_FONT_SCALE) DockLabels.NEVER else labels
@@ -224,6 +231,7 @@ fun ExpressiveBottomDock(
         selectedRoute = selectedRoute,
         onSelect = onSelect,
         labels = effectiveLabels,
+        barBackground = barBackground,
         modifier = modifier,
     )
 }
@@ -234,6 +242,7 @@ private fun LiquidGlassDockBar(
     selectedRoute: String?,
     onSelect: (BottomNavItem) -> Unit,
     labels: DockLabels,
+    barBackground: (@Composable (Modifier) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
@@ -248,6 +257,9 @@ private fun LiquidGlassDockBar(
 
     val selectedIndex = items.indexOfFirst { it.screen.route == selectedRoute }.coerceAtLeast(0)
     val motion = remember(items.size) { DockGlassPillMotion(scope, selectedIndex) }
+    val barBackdropLayer = rememberGraphicsLayer()
+
+    var barSize by remember { mutableStateOf(IntSize.Zero) }
     var rowSize by remember { mutableStateOf(IntSize.Zero) }
     var hoveredIndex by remember { mutableIntStateOf(selectedIndex) }
     var lastHapticIndex by remember { mutableIntStateOf(selectedIndex) }
@@ -270,28 +282,24 @@ private fun LiquidGlassDockBar(
         lastHapticIndex = selectedIndex
     }
 
+    val padHorizontalPx = with(density) { 6.dp.toPx() }
+    val padVerticalPx = with(density) { 4.dp.toPx() }
     val tabWidthPx = if (rowSize.width > 0) rowSize.width.toFloat() / items.size else 0f
+    val rowHeightPx = rowSize.height.toFloat()
     val pillShape = RoundedCornerShape(percent = 50)
-    val isLiquidActive = effectiveGlass.usesLiquidLens || effectiveGlass == GlassLevel.BLUR
+    val lift = motion.lift
+    val stretch = motion.stretch
+    val lensActive = !motion.isFlat && barSize.width > 0 && barSize.height > 0 && tabWidthPx > 0f
+    val useOpticalLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-    val pillFillColor = when {
+    val restFillColor = when {
         isFlow && effectiveGlass == GlassLevel.LIQUID ->
-            MaterialTheme.colorScheme.primary.copy(alpha = if (darkSurface) 0.24f else 0.16f)
+            MaterialTheme.colorScheme.onSurface.copy(alpha = if (darkSurface) 0.14f else 0.09f)
         effectiveGlass == GlassLevel.LIQUID ->
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (darkSurface) 0.56f else 0.68f)
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (darkSurface) 0.44f else 0.56f)
         effectiveGlass == GlassLevel.BLUR ->
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.76f)
-        effectiveGlass == GlassLevel.TINT ->
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f)
-        else -> MaterialTheme.colorScheme.secondaryContainer
-    }
-    val pillRim = if (effectiveGlass != GlassLevel.OFF || motion.lift > 0.05f) {
-        glassRimBorder(
-            glassLevel = if (effectiveGlass == GlassLevel.OFF) GlassLevel.LIQUID else effectiveGlass,
-            intensity = style.glassIntensity + motion.lift * 0.35f,
-        )
-    } else {
-        null
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+        else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
     }
 
     val touchSlopPx = with(density) { 8.dp.toPx() }
@@ -300,148 +308,225 @@ private fun LiquidGlassDockBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 4.dp)
             .graphicsLayer { clip = false },
     ) {
-        if (tabWidthPx > 0f && rowSize.height > 0) {
-            val pillWidthDp = with(density) { tabWidthPx.toDp() }
-            val pillHeightDp = with(density) { rowSize.height.toDp() }
-            val lift = motion.lift
-            val stretch = motion.stretch
-            val visualPos = motion.position.coerceIn(-0.18f, (items.size - 1) + 0.18f)
-            val translateX = if (isRtl) {
-                (items.size - 1 - visualPos) * tabWidthPx
-            } else {
-                visualPos * tabWidthPx
-            }
-            val scaleXVal = PILL_REST_SCALE + (PILL_LIFT_SCALE_X - PILL_REST_SCALE) * lift +
-                PILL_MAX_STRETCH * stretch
-            val scaleYVal = PILL_REST_SCALE + (PILL_LIFT_SCALE_Y - PILL_REST_SCALE) * lift -
-                (PILL_MAX_STRETCH * 0.45f) * stretch
-
-            Box(
-                modifier = Modifier
-                    .width(pillWidthDp)
-                    .height(pillHeightDp)
-                    .graphicsLayer {
-                        translationX = translateX
-                        scaleX = scaleXVal
-                        scaleY = scaleYVal
-                        shadowElevation = if (lift > 0.05f) 14f * lift else 0f
-                        shape = pillShape
-                        clip = false
-                    }
-                    .clip(pillShape)
-                    .liquidLens(
-                        enabled = isLiquidActive || lift > 0.12f,
-                        intensity = (style.glassIntensity + lift * 0.45f).coerceIn(0.6f, 1.8f),
-                        cornerRadiusDp = 28.dp,
-                        isDark = darkSurface,
-                    )
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = (if (darkSurface) 0.18f else 0.42f) * (0.4f + 0.6f * lift)),
-                                pillFillColor,
-                                pillFillColor.copy(alpha = (pillFillColor.alpha + 0.12f * lift).coerceAtMost(0.95f)),
-                            ),
-                        ),
-                    )
-                    .then(
-                        if (pillRim != null) Modifier.border(pillRim, pillShape) else Modifier,
-                    ),
-            )
-        }
-
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .selectableGroup()
-                .onSizeChanged { rowSize = it }
-                .pointerInput(items.size) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val width = currentRowWidth
-                        val list = currentItems
-                        if (width <= 0f || list.isEmpty()) return@awaitEachGesture
-                        val step = width / list.size
-                        val downTab = indexForX(down.position.x, step, list.size, currentIsRtl)
-                        val startedOnSelected = downTab == currentSelectedIndex
-                        var isDraggingLens = false
-                        var movedDistance = 0f
-                        var dragPosition = downTab.toFloat()
-
-                        if (startedOnSelected) {
-                            motion.startHold()
+                .onSizeChanged { barSize = it }
+                .drawWithContent {
+                    if (lensActive) {
+                        barBackdropLayer.record {
+                            this@drawWithContent.drawContent()
                         }
-
-                        var pointerUp = false
-                        while (!pointerUp) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null || !change.pressed) {
-                                pointerUp = true
-                                break
-                            }
-                            val delta = change.positionChange()
-                            movedDistance += abs(delta.x)
-                            if (!isDraggingLens && movedDistance > touchSlopPx && abs(delta.x) > abs(delta.y) * 0.8f) {
-                                isDraggingLens = true
-                                dragActive = true
-                                if (!startedOnSelected) {
-                                    motion.startHold()
-                                }
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            if (isDraggingLens) {
-                                change.consume()
-                                val raw = rawIndexForX(change.position.x, step, list.size, currentIsRtl)
-                                val clamped = rubberBand(raw, 0f, list.lastIndex.toFloat())
-                                val vel = (abs(delta.x) / (step * 0.35f)).coerceIn(0f, 1f)
-                                dragPosition = clamped
-                                motion.dragTo(clamped, vel)
-                                val approx = clamped.roundToInt().coerceIn(0, list.lastIndex)
-                                hoveredIndex = approx
-                                if (approx != lastHapticIndex) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    lastHapticIndex = approx
-                                }
-                            }
-                        }
-
-                        if (isDraggingLens) {
-                            dragActive = false
-                            val targetIndex = dragPosition.roundToInt().coerceIn(0, list.lastIndex)
-                            motion.release(targetIndex)
-                            hoveredIndex = targetIndex
-                            if (targetIndex != currentSelectedIndex) {
-                                currentOnSelect(list[targetIndex])
-                            }
-                        } else if (startedOnSelected) {
-                            motion.release(currentSelectedIndex)
-                        }
+                        drawLayer(barBackdropLayer)
+                    } else {
+                        drawContent()
                     }
                 },
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            items.forEachIndexed { index, item ->
-                val isSelected = if (dragActive) {
-                    index == hoveredIndex
+            barBackground?.invoke(Modifier.matchParentSize())
+
+            if (tabWidthPx > 0f && rowHeightPx > 0f && (!useOpticalLens || lift < 0.75f)) {
+                val flatAlpha = if (useOpticalLens) (1f - lift * 1.4f).coerceIn(0f, 1f) else 1f
+                val visualPos = motion.position.coerceIn(-0.14f, (items.size - 1) + 0.14f)
+                val xPx = padHorizontalPx + if (isRtl) {
+                    (items.size - 1 - visualPos) * tabWidthPx
                 } else {
-                    item.screen.route == selectedRoute
+                    visualPos * tabWidthPx
                 }
-                ExpressiveDockItem(
-                    item = item,
-                    selected = isSelected,
-                    onClick = { onSelect(item) },
-                    labels = labels,
-                    isFlow = isFlow,
-                    modifier = Modifier.weight(1f),
+                Box(
+                    modifier = Modifier
+                        .width(with(density) { tabWidthPx.toDp() })
+                        .height(with(density) { rowHeightPx.toDp() })
+                        .graphicsLayer {
+                            translationX = xPx
+                            translationY = padVerticalPx
+                            alpha = flatAlpha
+                        }
+                        .clip(pillShape)
+                        .background(restFillColor),
                 )
             }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .selectableGroup()
+                    .onSizeChanged { rowSize = it }
+                    .pointerInput(items.size) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val width = currentRowWidth
+                            val list = currentItems
+                            if (width <= 0f || list.isEmpty()) return@awaitEachGesture
+                            val step = width / list.size
+                            val downTab = indexForX(down.position.x, step, list.size, currentIsRtl)
+                            val startedOnSelected = downTab == currentSelectedIndex
+                            var isDraggingLens = false
+                            var movedDistance = 0f
+                            var dragPosition = downTab.toFloat()
+
+                            if (startedOnSelected) {
+                                motion.startHold()
+                            }
+
+                            var pointerUp = false
+                            while (!pointerUp) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    pointerUp = true
+                                    break
+                                }
+                                val delta = change.positionChange()
+                                movedDistance += abs(delta.x)
+                                if (!isDraggingLens && movedDistance > touchSlopPx && abs(delta.x) > abs(delta.y) * 0.75f) {
+                                    isDraggingLens = true
+                                    dragActive = true
+                                    if (!startedOnSelected) {
+                                        motion.startHold()
+                                    }
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                if (isDraggingLens) {
+                                    change.consume()
+                                    val raw = rawIndexForX(change.position.x, step, list.size, currentIsRtl)
+                                    val clamped = rubberBand(raw, 0f, list.lastIndex.toFloat())
+                                    val vel = (abs(delta.x) / (step * 0.35f)).coerceIn(0f, 1f)
+                                    dragPosition = clamped
+                                    motion.dragTo(clamped, vel)
+                                    val approx = clamped.roundToInt().coerceIn(0, list.lastIndex)
+                                    hoveredIndex = approx
+                                    if (approx != lastHapticIndex) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        lastHapticIndex = approx
+                                    }
+                                }
+                            }
+
+                            if (isDraggingLens) {
+                                dragActive = false
+                                val targetIndex = dragPosition.roundToInt().coerceIn(0, list.lastIndex)
+                                motion.release(targetIndex)
+                                hoveredIndex = targetIndex
+                                if (targetIndex != currentSelectedIndex) {
+                                    currentOnSelect(list[targetIndex])
+                                }
+                            } else if (startedOnSelected) {
+                                motion.release(currentSelectedIndex)
+                            }
+                        }
+                    },
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEachIndexed { index, item ->
+                    val isSelected = if (dragActive) {
+                        index == hoveredIndex
+                    } else {
+                        item.screen.route == selectedRoute
+                    }
+                    ExpressiveDockItem(
+                        item = item,
+                        selected = isSelected,
+                        onClick = { onSelect(item) },
+                        labels = labels,
+                        isFlow = isFlow,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        if (lensActive) {
+            val growPx = with(density) { PILL_GROW_HEIGHT.toPx() }
+            val liftedHeightPx = barSize.height.toFloat() + growPx
+            val liftedWidthPx = if (rowHeightPx > 0f) {
+                (liftedHeightPx * tabWidthPx / rowHeightPx).coerceAtLeast(tabWidthPx * 1.12f)
+            } else {
+                tabWidthPx * 1.12f
+            }
+            val baseW = tabWidthPx + (liftedWidthPx - tabWidthPx) * lift
+            val baseH = rowHeightPx + (liftedHeightPx - rowHeightPx) * lift
+            val lensW = baseW * (1f + PILL_MAX_STRETCH * stretch)
+            val lensH = baseH * (1f - PILL_MAX_STRETCH * 0.35f * stretch)
+
+            val visualPos = motion.position.coerceIn(-0.18f, (items.size - 1) + 0.18f)
+            val centerInRowX = visualPos * tabWidthPx + tabWidthPx * 0.5f
+            val centerX = padHorizontalPx + if (isRtl) rowSize.width - centerInRowX else centerInRowX
+            val centerY = barSize.height * 0.5f
+
+            RefractingGlassSelectionLens(
+                backdropLayer = barBackdropLayer,
+                center = Offset(centerX, centerY),
+                widthPx = lensW,
+                heightPx = lensH,
+                lift = lift,
+                useOpticalLens = useOpticalLens,
+                intensity = style.glassIntensity,
+                darkSurface = darkSurface,
+                modifier = Modifier.matchParentSize(),
+            )
         }
     }
+}
+
+@Composable
+private fun RefractingGlassSelectionLens(
+    backdropLayer: GraphicsLayer,
+    center: Offset,
+    widthPx: Float,
+    heightPx: Float,
+    lift: Float,
+    useOpticalLens: Boolean,
+    intensity: Float,
+    darkSurface: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val pillShape = RoundedCornerShape(percent = 50)
+    val leftPx = center.x - widthPx * 0.5f
+    val topPx = center.y - heightPx * 0.5f
+    val rimAlpha = ((lift - 0.15f) / 0.85f).coerceIn(0f, 1f)
+    val glassPower = (lift * intensity.coerceIn(0.75f, 1.4f)).coerceIn(0f, 1.4f)
+
+    Box(
+        modifier = modifier
+            .layout { measurable, constraints ->
+                val w = widthPx.roundToInt().coerceAtLeast(2)
+                val h = heightPx.roundToInt().coerceAtLeast(2)
+                val placeable = measurable.measure(Constraints.fixed(w, h))
+                layout(constraints.minWidth, constraints.minHeight) {
+                    placeable.place(leftPx.roundToInt(), topPx.roundToInt())
+                }
+            }
+            .graphicsLayer {
+                shadowElevation = 18f * rimAlpha
+                shape = pillShape
+                clip = true
+            }
+            .liquidGlassDispersionLens(
+                enabled = useOpticalLens && lift > 0.04f,
+                refractionHeightDp = 16.dp * lift,
+                refractionAmountDp = 24.dp * glassPower,
+                chromaticAberration = 1.45f * lift,
+            )
+            .drawBehind {
+                translate(left = -leftPx, top = -topPx) {
+                    drawLayer(backdropLayer)
+                }
+                drawRect(
+                    color = Color.White.copy(
+                        alpha = (if (darkSurface) 0.03f else 0.08f) * lift,
+                    ),
+                )
+            }
+            .liquidGlassHighlightRim(
+                alpha = rimAlpha,
+                strokeWidthDp = 1.35.dp,
+            ),
+    )
 }
 
 private fun rawIndexForX(x: Float, step: Float, count: Int, isRtl: Boolean): Float {
