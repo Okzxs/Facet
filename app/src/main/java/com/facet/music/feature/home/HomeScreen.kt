@@ -133,7 +133,10 @@ fun HomeScreen(
             excludeIds = freshLikes.map { it.id }.toSet(),
         )
     }
-    val family = LocalFacetStyle.current.family
+    val facetStyle = LocalFacetStyle.current
+    val family = facetStyle.family
+    val densityGap = (HomeGap.value * facetStyle.densityScale).dp
+    val densityTop = (20f * facetStyle.densityScale).dp
     val visibleSections = remember(sections, family) {
         if (family == ThemeFamily.FLOW) {
             sections.filterNot { it == AppSettings.SECTION_HERO }
@@ -189,10 +192,10 @@ fun HomeScreen(
             contentPadding = PaddingValues(
                 start = HomePadding,
                 end = HomePadding,
-                top = 20.dp,
+                top = densityTop,
                 bottom = 24.dp + LocalBottomDockHeight.current,
             ),
-            verticalArrangement = Arrangement.spacedBy(HomeGap),
+            verticalArrangement = Arrangement.spacedBy(densityGap),
         ) {
             if (family == ThemeFamily.FLOW) {
                 item(key = "flow_header") {

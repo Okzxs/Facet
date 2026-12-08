@@ -78,6 +78,9 @@ class MainActivity : ComponentActivity() {
         requestOpenPlayer(intent)
         if (savedInstanceState == null) {
             analyticsTracker.track(AnalyticsEvents.APP_OPEN)
+            com.facet.music.core.diagnostics.CrashReporter
+                .consumePendingSignature(this)
+                ?.let(analyticsTracker::track)
             handleSpotifyRedirect(intent)
         }
         setContent {
@@ -145,6 +148,9 @@ class MainActivity : ComponentActivity() {
                 textScale = settings.textScale,
                 appTheme = com.facet.music.core.ui.theme.ThemeFamily.fromName(settings.appTheme),
                 glassLevel = com.facet.music.core.ui.theme.GlassLevel.fromName(settings.glassLevel),
+                glassIntensity = settings.glassIntensity,
+                contentDensity = settings.contentDensity,
+                transitionStyle = settings.transitionStyle,
             ) {
                 val context = LocalContext.current
                 LaunchedEffect(Unit) {

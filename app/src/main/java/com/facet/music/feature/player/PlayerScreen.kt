@@ -32,6 +32,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -148,8 +150,11 @@ import com.facet.music.core.ui.components.SleepTimerSheet
 import com.facet.music.core.ui.components.TrackSourcesSheet
 import com.facet.music.feature.player.EqualizerSheet
 import com.facet.music.feature.player.LyricsProviderSheet
+import com.facet.music.core.ui.theme.GlassLevel
+import com.facet.music.core.ui.theme.LocalFacetStyle
 import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.cloudPress
+import com.facet.music.core.ui.theme.glassRimBorder
 import com.facet.music.core.ui.theme.glassSurfaceColor
 import com.facet.music.core.ui.theme.PillShape
 import com.facet.music.core.ui.theme.bestContentColor
@@ -184,6 +189,10 @@ fun PlayerScreen(
     isClosing: Boolean = false,
     swipeState: PlayerSwipeState,
     onCoverBoundsChanged: (Rect?) -> Unit = {},
+    swipeEnabled: Boolean = true,
+    sheetMode: Boolean = false,
+    sheetExpandProgress: () -> Float = { 1f },
+    onDragDownAllowedChange: (Boolean) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val playerState by viewModel.playerState.collectAsState()
@@ -432,7 +441,16 @@ fun PlayerScreen(
         }
     }
 
-    val swipeToDismissModifier = if (showQueueSheet || swipeState.isDismissed) {
+    val dragDownAllowed by remember(isLyricsMode, showQueueSheet) {
+        derivedStateOf {
+            !showQueueSheet && (!isLyricsMode || !lyricsListState.canScrollBackward)
+        }
+    }
+    LaunchedEffect(dragDownAllowed) {
+        onDragDownAllowedChange(dragDownAllowed)
+    }
+
+    val swipeToDismissModifier = if (!swipeEnabled || showQueueSheet || swipeState.isDismissed) {
         Modifier
     } else {
         Modifier.pointerInput(Unit) {
@@ -526,8 +544,39 @@ fun PlayerScreen(
             contentColor = MaterialTheme.colorScheme.onSurface,
             snackbarHost = { DockAwareSnackbarHost(snackbarHostState) },
             topBar = {
-                TopAppBar(
-                    navigationIcon = {
+                val statusTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+                val dynamicTop = if (sheetMode) {
+                    statusTop * ((sheetExpandProgress() - 0.72f) / 0.28f).coerceIn(0f, 1f)
+                } else {
+                    0.dp
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = dynamicTop),
+                ) {
+                    if (sheetMode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 38.dp, height = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)),
+                            )
+                        }
+                    }
+                    TopAppBar(
+                        windowInsets = if (sheetMode) {
+                            WindowInsets(0, 0, 0, 0)
+                        } else {
+                            TopAppBarDefaults.windowInsets
+                        },
+                        navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -870,6 +919,7 @@ fun PlayerScreen(
                         containerColor = Color.Transparent,
                     ),
                 )
+                }
             },
         ) { padding ->
             Column(
@@ -1299,15 +1349,23 @@ private fun CloudPlayerPanel(
     modifier: Modifier = Modifier,
     progressContent: @Composable () -> Unit,
 ) {
+    val style = LocalFacetStyle.current
+    val effectiveGlass = style.effectiveGlassLevel
+    val panelColor = if (effectiveGlass == GlassLevel.OFF) {
+        containerColor.copy(alpha = 0.97f)
+    } else {
+        containerColor
+    }
+    val panelBorder = glassRimBorder(effectiveGlass, style.glassIntensity) ?: BorderStroke(
+        width = 1.dp,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+    )
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
-        color = containerColor.copy(alpha = 0.97f),
+        color = panelColor,
         tonalElevation = 0.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-        ),
+        border = panelBorder,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             progressContent()

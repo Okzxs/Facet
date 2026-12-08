@@ -1,25 +1,39 @@
 package com.facet.music.feature.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hub
@@ -28,7 +42,9 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,31 +60,56 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.facet.music.BuildConfig
 import com.facet.music.R
 import com.facet.music.core.diagnostics.CrashReporter
+import com.facet.music.core.spotify.SpotifyAuthState
 import com.facet.music.data.repository.AppSettings
-import java.text.SimpleDateFormat
-import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
 private const val SUPPORT_URL = "https://www.donationalerts.com/r/facetapp"
 private const val LICENSES_URL = "https://github.com/Okzxs/Facet/blob/main/LICENSE"
+private const val SPOTIFY_DASHBOARD_URL = "https://developer.spotify.com/dashboard"
+
+private enum class HubDestination {
+    STUDIO,
+    LANGUAGE,
+    PLAYBACK,
+    INTEGRATIONS,
+    PRIVACY,
+    DIAGNOSTICS,
+    ABOUT,
+}
+
+private data class HubSearchItem(
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String,
+    val keywords: String,
+    val destination: HubDestination,
+)
 
 @Composable
 fun SettingsHubScreen(
@@ -85,6 +126,7 @@ fun SettingsHubScreen(
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     val q = query.trim().lowercase()
+
     val appearanceTitle = stringResource(R.string.settings_appearance)
     val appearanceHint = stringResource(R.string.settings_theme_hint)
     val languageTitle = stringResource(R.string.settings_language_section)
@@ -99,8 +141,109 @@ fun SettingsHubScreen(
     val diagnosticsHint = stringResource(R.string.settings_diagnostics_hint)
     val aboutTitle = stringResource(R.string.settings_about_title)
     val aboutHint = stringResource(R.string.settings_about_hint)
-    fun matches(vararg values: String): Boolean =
-        q.isBlank() || values.any { it.lowercase().contains(q) }
+
+    val deepIndex = listOf(
+        HubSearchItem(
+            Icons.Rounded.Palette,
+            stringResource(R.string.studio_themes),
+            appearanceTitle,
+            "тема темы theme classic cloud flow amoled акцент accent палитра palette шрифт font serif размер scale",
+            HubDestination.STUDIO,
+        ),
+        HubSearchItem(
+            Icons.Rounded.Palette,
+            stringResource(R.string.studio_glass),
+            appearanceTitle,
+            "стекло liquid glass blur размытие прозрачность линза haze",
+            HubDestination.STUDIO,
+        ),
+        HubSearchItem(
+            Icons.Rounded.Palette,
+            stringResource(R.string.studio_transitions),
+            appearanceTitle,
+            "переходы transition шторка sheet яндекс yandex spotify анимация док dock вкладки tabs плотность density",
+            HubDestination.STUDIO,
+        ),
+        HubSearchItem(
+            Icons.Rounded.Language,
+            stringResource(R.string.settings_language),
+            languageTitle,
+            "язык language русский english перевод translation lyrics текст",
+            HubDestination.LANGUAGE,
+        ),
+        HubSearchItem(
+            Icons.Rounded.GraphicEq,
+            stringResource(R.string.settings_dynamic_cover),
+            playbackTitle,
+            "обложка cover цвета динамические dynamic",
+            HubDestination.PLAYBACK,
+        ),
+        HubSearchItem(
+            Icons.Rounded.GraphicEq,
+            stringResource(R.string.settings_skip_silence),
+            playbackTitle,
+            "тишина silence пропуск кроссфейд fade буфер buffer цензура uncensored фокус focus батарея battery фон background",
+            HubDestination.PLAYBACK,
+        ),
+        HubSearchItem(
+            Icons.Rounded.GraphicEq,
+            stringResource(R.string.settings_cache_title),
+            playbackTitle,
+            "кэш cache очистить clear загрузка download качество quality kbps 128 256 320",
+            HubDestination.PLAYBACK,
+        ),
+        HubSearchItem(
+            Icons.Rounded.Hub,
+            "Spotify & SoundCloud",
+            integrationsTitle,
+            "spotify спотифай soundcloud youtube oauth client id secret ключ ключи интеграции",
+            HubDestination.INTEGRATIONS,
+        ),
+        HubSearchItem(
+            Icons.Rounded.Shield,
+            stringResource(R.string.settings_analytics_title),
+            privacyTitle,
+            "аналитика analytics приватность privacy статистика телеметрия",
+            HubDestination.PRIVACY,
+        ),
+        HubSearchItem(
+            Icons.Rounded.BugReport,
+            diagnosticsTitle,
+            diagnosticsHint,
+            "краш краши crash ошибки error логи logs диагностика diagnostics",
+            HubDestination.DIAGNOSTICS,
+        ),
+        HubSearchItem(
+            Icons.Rounded.Info,
+            aboutTitle,
+            aboutHint,
+            "версия version лицензии licenses о приложении about донат support поддержать",
+            HubDestination.ABOUT,
+        ),
+    )
+
+    fun openDestination(destination: HubDestination) {
+        when (destination) {
+            HubDestination.STUDIO -> onOpenStudio()
+            HubDestination.LANGUAGE -> onOpenLanguage()
+            HubDestination.PLAYBACK -> onOpenPlayback()
+            HubDestination.INTEGRATIONS -> onOpenIntegrations()
+            HubDestination.PRIVACY -> onOpenPrivacy()
+            HubDestination.DIAGNOSTICS -> onOpenDiagnostics()
+            HubDestination.ABOUT -> onOpenAbout()
+        }
+    }
+
+    val searchMatches = if (q.isBlank()) {
+        emptyList()
+    } else {
+        deepIndex.filter { item ->
+            item.title.lowercase().contains(q) ||
+                item.subtitle.lowercase().contains(q) ||
+                item.keywords.contains(q)
+        }
+    }
+
     SettingsPage(
         title = stringResource(R.string.settings_title),
         subtitle = stringResource(R.string.settings_hub_subtitle),
@@ -117,49 +260,86 @@ fun SettingsHubScreen(
                 shape = MaterialTheme.shapes.large,
                 placeholder = { Text(stringResource(R.string.settings_search_hint)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            )
-        }
-        item {
-            SettingsHubRow(
-                icon = Icons.Rounded.Favorite,
-                title = stringResource(R.string.settings_support_title),
-                subtitle = stringResource(R.string.settings_support_hint),
-                highlighted = true,
-                onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL)))
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.settings_search_clear),
+                            )
+                        }
                     }
+                } else {
+                    null
                 },
             )
         }
-        item { HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp)) }
-        if (matches(appearanceTitle, appearanceHint)) item {
-            SettingsHubRow(Icons.Rounded.Palette, appearanceTitle, appearanceHint, onClick = onOpenStudio)
-        }
-        if (matches(languageTitle, languageHint)) item {
-            SettingsHubRow(Icons.Rounded.Language, languageTitle, languageHint, onClick = onOpenLanguage)
-        }
-        if (matches(playbackTitle, playbackHint)) item {
-            SettingsHubRow(Icons.Rounded.GraphicEq, playbackTitle, playbackHint, onClick = onOpenPlayback)
-        }
-        if (matches(integrationsTitle, integrationsHint)) item {
-            SettingsHubRow(Icons.Rounded.Hub, integrationsTitle, integrationsHint, onClick = onOpenIntegrations)
-        }
-        if (matches(privacyTitle, privacyHint)) item {
-            SettingsHubRow(Icons.Rounded.Shield, privacyTitle, privacyHint, onClick = onOpenPrivacy)
-        }
-        if (matches(diagnosticsTitle, diagnosticsHint)) item {
-            SettingsHubRow(Icons.Rounded.BugReport, diagnosticsTitle, diagnosticsHint, onClick = onOpenDiagnostics)
-        }
-        if (matches(aboutTitle, aboutHint)) item {
-            SettingsHubRow(Icons.Rounded.Info, aboutTitle, aboutHint, onClick = onOpenAbout)
-        }
-        item {
-            TextButton(
-                onClick = onOpenAdvanced,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                Text(stringResource(R.string.settings_advanced))
+
+        if (q.isNotBlank()) {
+            if (searchMatches.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.settings_search_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    )
+                }
+            } else {
+                searchMatches.forEach { entry ->
+                    item {
+                        SettingsHubRow(
+                            icon = entry.icon,
+                            title = entry.title,
+                            subtitle = entry.subtitle,
+                            onClick = { openDestination(entry.destination) },
+                        )
+                    }
+                }
+            }
+        } else {
+            item {
+                SettingsHubRow(
+                    icon = Icons.Rounded.Favorite,
+                    title = stringResource(R.string.settings_support_title),
+                    subtitle = stringResource(R.string.settings_support_hint),
+                    highlighted = true,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL)))
+                        }
+                    },
+                )
+            }
+            item { HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp)) }
+            item {
+                SettingsHubRow(Icons.Rounded.Palette, appearanceTitle, appearanceHint, onClick = onOpenStudio)
+            }
+            item {
+                SettingsHubRow(Icons.Rounded.Language, languageTitle, languageHint, onClick = onOpenLanguage)
+            }
+            item {
+                SettingsHubRow(Icons.Rounded.GraphicEq, playbackTitle, playbackHint, onClick = onOpenPlayback)
+            }
+            item {
+                SettingsHubRow(Icons.Rounded.Hub, integrationsTitle, integrationsHint, onClick = onOpenIntegrations)
+            }
+            item {
+                SettingsHubRow(Icons.Rounded.Shield, privacyTitle, privacyHint, onClick = onOpenPrivacy)
+            }
+            item {
+                SettingsHubRow(Icons.Rounded.BugReport, diagnosticsTitle, diagnosticsHint, onClick = onOpenDiagnostics)
+            }
+            item {
+                SettingsHubRow(Icons.Rounded.Info, aboutTitle, aboutHint, onClick = onOpenAbout)
+            }
+            item {
+                TextButton(
+                    onClick = onOpenAdvanced,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    Text(stringResource(R.string.settings_advanced))
+                }
             }
         }
     }
@@ -227,6 +407,7 @@ fun PlaybackSettingsScreen(
     onBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val settings by viewModel.settings.collectAsState()
     val cacheBytes by viewModel.cacheBytes.collectAsState()
     val cacheCount by viewModel.cacheCount.collectAsState()
@@ -260,7 +441,56 @@ fun PlaybackSettingsScreen(
             )
         }
         item {
+            SwitchSetting(
+                title = stringResource(R.string.studio_prefer_uncensored),
+                hint = stringResource(R.string.studio_prefer_uncensored_hint),
+                checked = settings.preferUncensored,
+                onCheckedChange = viewModel::setPreferUncensored,
+            )
+        }
+        item {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                Text(stringResource(R.string.studio_fade), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        0 to R.string.studio_fade_off,
+                        1500 to R.string.studio_fade_short,
+                        3000 to R.string.studio_fade_medium,
+                        6000 to R.string.studio_fade_long,
+                    ).forEach { (ms, labelRes) ->
+                        FilterChip(
+                            selected = settings.fadeMs == ms,
+                            onClick = { viewModel.setFadeMs(ms) },
+                            label = { Text(stringResource(labelRes)) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(stringResource(R.string.studio_buffer), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = stringResource(R.string.studio_buffer_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "SMALL" to R.string.studio_buffer_small,
+                        "MEDIUM" to R.string.studio_buffer_medium,
+                        "LARGE" to R.string.studio_buffer_large,
+                    ).forEach { (profile, labelRes) ->
+                        FilterChip(
+                            selected = settings.audioBufferProfile == profile,
+                            onClick = { viewModel.setAudioBufferProfile(profile) },
+                            label = { Text(stringResource(labelRes)) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
                 Text(stringResource(R.string.settings_download_quality), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,7 +498,7 @@ fun PlaybackSettingsScreen(
                         FilterChip(
                             selected = settings.downloadQualityKbps == kbps,
                             onClick = { viewModel.setDownloadQuality(kbps) },
-                            label = { Text("$kbps") },
+                            label = { Text("$kbps kbps") },
                         )
                     }
                 }
@@ -278,11 +508,15 @@ fun PlaybackSettingsScreen(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    text = if (cacheCount == 0) stringResource(R.string.settings_cache_empty) else stringResource(
-                        R.string.settings_cache_summary,
-                        "%.1f".format(Locale.US, cacheBytes / 1_048_576.0),
-                        cacheCount,
-                    ),
+                    text = if (cacheCount == 0) {
+                        stringResource(R.string.settings_cache_empty)
+                    } else {
+                        stringResource(
+                            R.string.settings_cache_summary,
+                            "%.1f".format(Locale.US, cacheBytes / 1_048_576.0),
+                            cacheCount,
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -290,6 +524,38 @@ fun PlaybackSettingsScreen(
                     TextButton(onClick = viewModel::clearAudioCache) {
                         Text(stringResource(R.string.settings_cache_clear))
                     }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = stringResource(R.string.settings_background_section),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.settings_battery_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                            )
+                        }.onFailure {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null),
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_battery_open))
                 }
             }
         }
@@ -302,17 +568,175 @@ fun IntegrationsSettingsScreen(
     onOpenAdvanced: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val settings by viewModel.settings.collectAsState()
+    val spotifyAuth by viewModel.spotifyAuth.collectAsState()
+    val spotifyAuthUrl by viewModel.spotifyAuthUrl.collectAsState()
+    val spotifyAuthError by viewModel.spotifyAuthError.collectAsState()
+
+    var clientId by rememberSaveable(settings.spotifyClientId) {
+        mutableStateOf(settings.spotifyClientId)
+    }
+    var clientSecret by rememberSaveable(settings.spotifyClientSecret) {
+        mutableStateOf(settings.spotifyClientSecret)
+    }
+    var soundcloudClientId by rememberSaveable(settings.soundcloudClientId) {
+        mutableStateOf(settings.soundcloudClientId)
+    }
+    val savedToast = stringResource(R.string.settings_saved)
+
+    LaunchedEffect(spotifyAuthUrl) {
+        val url = spotifyAuthUrl ?: return@LaunchedEffect
+        viewModel.consumeSpotifyAuthUrl()
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+    LaunchedEffect(spotifyAuthError) {
+        if (spotifyAuthError) {
+            viewModel.consumeSpotifyAuthError()
+            Toast.makeText(context, context.getString(R.string.import_error_spotify_keys), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     SettingsPage(
         title = stringResource(R.string.settings_integrations),
         subtitle = stringResource(R.string.settings_integrations_hint),
         onBack = onBack,
     ) {
-        item { IntegrationRow("Spotify", if (settings.isSpotifyConfigured) stringResource(R.string.settings_connected) else stringResource(R.string.settings_not_configured)) }
-        item { IntegrationRow("SoundCloud", if (settings.soundcloudClientId.isNotBlank()) stringResource(R.string.settings_connected) else stringResource(R.string.settings_not_configured)) }
-        item { IntegrationRow("YouTube", stringResource(R.string.settings_always_available)) }
         item {
-            OutlinedButton(onClick = onOpenAdvanced, modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Spotify", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        text = if (spotifyAuth.connected) {
+                            spotifyAuth.displayName?.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.settings_spotify_connected)
+                        } else if (settings.isSpotifyConfigured) {
+                            stringResource(R.string.settings_connected)
+                        } else {
+                            stringResource(R.string.settings_spotify_not_connected)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.settings_spotify_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = clientId,
+                    onValueChange = { clientId = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.settings_spotify_client_id)) },
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = clientSecret,
+                    onValueChange = { clientSecret = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { Text(stringResource(R.string.settings_spotify_client_secret)) },
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            viewModel.saveSpotifyCredentials(clientId.trim(), clientSecret.trim())
+                            Toast.makeText(context, savedToast, Toast.LENGTH_SHORT).show()
+                        },
+                    ) {
+                        Text(stringResource(R.string.settings_save))
+                    }
+                    if (spotifyAuth.connected) {
+                        OutlinedButton(onClick = viewModel::signOutSpotify) {
+                            Text(stringResource(R.string.spotify_sign_out))
+                        }
+                    } else {
+                        Button(
+                            enabled = clientId.isNotBlank(),
+                            onClick = { viewModel.signInSpotify(clientId.trim(), clientSecret.trim()) },
+                        ) {
+                            Text(stringResource(R.string.spotify_sign_in))
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SPOTIFY_DASHBOARD_URL)))
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.spotify_guide_open_dashboard))
+                    }
+                }
+            }
+        }
+
+        item { HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
+
+        item {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("SoundCloud", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        text = if (settings.soundcloudClientId.isNotBlank()) {
+                            stringResource(R.string.settings_connected)
+                        } else {
+                            stringResource(R.string.settings_not_configured)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.settings_soundcloud_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = soundcloudClientId,
+                    onValueChange = { soundcloudClientId = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.settings_soundcloud_client_id)) },
+                )
+                Spacer(Modifier.height(10.dp))
+                FilledTonalButton(
+                    onClick = {
+                        viewModel.saveSoundCloudClientId(soundcloudClientId)
+                        Toast.makeText(context, savedToast, Toast.LENGTH_SHORT).show()
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_save))
+                }
+            }
+        }
+
+        item { HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
+
+        item { IntegrationRow("YouTube", stringResource(R.string.settings_always_available)) }
+
+        item {
+            TextButton(
+                onClick = onOpenAdvanced,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
                 Text(stringResource(R.string.settings_integrations_advanced))
             }
         }
@@ -327,6 +751,10 @@ fun PrivacySettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsState()
     val context = LocalContext.current
+    var reportCount by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        reportCount = withContext(Dispatchers.IO) { CrashReporter.reports(context).size }
+    }
     SettingsPage(
         title = stringResource(R.string.settings_privacy_title),
         subtitle = stringResource(R.string.settings_privacy_hint),
@@ -353,7 +781,7 @@ fun PrivacySettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = stringResource(R.string.settings_crash_count, CrashReporter.reports(context).size),
+                    text = stringResource(R.string.settings_crash_count, reportCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -367,8 +795,15 @@ fun DiagnosticsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<String?>(null) }
-    val reports = remember { CrashReporter.reports(context) }
+    var reports by remember { mutableStateOf<List<File>>(emptyList()) }
+    val copiedToast = stringResource(R.string.settings_diagnostics_copied)
+
+    LaunchedEffect(Unit) {
+        reports = withContext(Dispatchers.IO) { CrashReporter.reports(context) }
+    }
+
     SettingsPage(
         title = stringResource(R.string.settings_diagnostics_title),
         subtitle = stringResource(R.string.settings_diagnostics_hint),
@@ -391,11 +826,24 @@ fun DiagnosticsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { selected = CrashReporter.read(file) }
+                                .clickable {
+                                    scope.launch {
+                                        selected = withContext(Dispatchers.IO) { CrashReporter.read(file) }
+                                    }
+                                }
                                 .padding(vertical = 10.dp),
                         )
                     }
-                    TextButton(onClick = { CrashReporter.clear(context) }) {
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { CrashReporter.clear(context) }
+                                reports = emptyList()
+                                selected = null
+                            }
+                        },
+                    ) {
                         Text(stringResource(R.string.settings_diagnostics_clear))
                     }
                 }
@@ -403,20 +851,46 @@ fun DiagnosticsScreen(
         }
     }
     selected?.let { text ->
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { selected = null },
             confirmButton = {
-                TextButton(onClick = {
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, text)
-                    }
-                    context.startActivity(Intent.createChooser(intent, null))
-                }) { Text(stringResource(R.string.settings_diagnostics_share)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("crash", text))
+                            Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
+                        },
+                    ) { Text(stringResource(R.string.settings_diagnostics_copy)) }
+                    TextButton(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            context.startActivity(Intent.createChooser(intent, null))
+                        },
+                    ) { Text(stringResource(R.string.settings_diagnostics_share)) }
+                }
             },
-            dismissButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.settings_licenses_close)) } },
+            dismissButton = {
+                TextButton(onClick = { selected = null }) {
+                    Text(stringResource(R.string.settings_licenses_close))
+                }
+            },
             title = { Text(stringResource(R.string.settings_diagnostics_title)) },
-            text = { Text(text, maxLines = 18, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    )
+                }
+            },
         )
     }
 }
@@ -453,12 +927,14 @@ private fun SettingsPage(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
-    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+    content: LazyListScope.() -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(top = 8.dp),
     ) {
         Row(
@@ -468,7 +944,10 @@ private fun SettingsPage(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.settings_back),
+                )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall)
@@ -477,7 +956,7 @@ private fun SettingsPage(
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp),
+            contentPadding = PaddingValues(bottom = 32.dp),
             content = content,
         )
     }

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.facet.music.core.ui.theme.GlassLevel
 import com.facet.music.core.ui.theme.LocalFacetStyle
 import com.facet.music.core.ui.theme.Motion
+import com.facet.music.core.ui.theme.glassRimBorder
 import com.facet.music.core.ui.theme.glassSurfaceColor
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
@@ -60,52 +61,47 @@ fun CloudBottomShelf(
     } else {
         MaterialTheme.shapes.extraLarge
     }
-    val glassLevel = LocalFacetStyle.current.glassLevel
+    val style = LocalFacetStyle.current
+    val glassLevel = style.effectiveGlassLevel
+    val intensity = style.glassIntensity.coerceIn(0.5f, 1.5f)
     val base = MaterialTheme.colorScheme.surfaceContainerHigh
     val blurred = glassLevel.usesBlur && hazeState != null
     val surfaceColor = if (blurred) Color.Transparent else glassSurfaceColor(base)
     val hazeStyle = if (blurred) {
-        val alpha = if (glassLevel == GlassLevel.LIQUID) 0.42f else 0.58f
+        val baseAlpha = if (glassLevel == GlassLevel.LIQUID) 0.40f else 0.56f
+        val alpha = (baseAlpha - (intensity - 1f) * 0.10f).coerceIn(0.24f, 0.72f)
+        val radius = ((if (glassLevel == GlassLevel.LIQUID) 22f else 16f) * intensity).coerceIn(10f, 28f).dp
         HazeStyle(
             backgroundColor = base,
             tints = listOf(HazeTint(base.copy(alpha = alpha))),
-            blurRadius = if (glassLevel == GlassLevel.LIQUID) 22.dp else 16.dp,
+            blurRadius = radius,
             noiseFactor = 0.02f,
             fallbackTint = HazeTint(base),
         )
     } else {
         HazeStyle.Unspecified
     }
-    val glassModifier = if (blurred) {
-        modifier.clip(shape).hazeEffect(hazeState, style = hazeStyle) {
+    val positionedModifier = if (attached) {
+        modifier.fillMaxWidth()
+    } else {
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    }
+    val surfaceModifier = if (blurred) {
+        positionedModifier.clip(shape).hazeEffect(hazeState, style = hazeStyle) {
             inputScale = HazeInputScale.Fixed(0.33f)
         }
     } else {
-        modifier
+        positionedModifier
     }
     Surface(
-        modifier = if (attached) {
-            glassModifier.fillMaxWidth()
-        } else {
-            glassModifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        },
+        modifier = surfaceModifier,
         shape = shape,
         color = surfaceColor,
         tonalElevation = 0.dp,
-        border = if (glassLevel != GlassLevel.OFF) {
-            BorderStroke(
-                if (glassLevel == GlassLevel.LIQUID) 1.dp else 0.5.dp,
-                if (glassLevel == GlassLevel.LIQUID) {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)
-                },
-            )
-        } else {
-            null
-        },
+        shadowElevation = if (glassLevel.usesBlur && !attached) 8.dp else 0.dp,
+        border = glassRimBorder(glassLevel, intensity),
     ) {
         Column(
             modifier = Modifier

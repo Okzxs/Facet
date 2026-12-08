@@ -179,6 +179,13 @@ class SettingsRepositoryImpl @Inject constructor(
         audioBufferProfile = prefs.getString(KEY_AUDIO_BUFFER_PROFILE, null)
             ?.takeIf { it in AppSettings.AUDIO_BUFFER_PROFILES }
             ?: "MEDIUM",
+        glassIntensity = prefs.getFloat(KEY_GLASS_INTENSITY, 1f).coerceIn(0.5f, 1.5f),
+        contentDensity = prefs.getString(KEY_CONTENT_DENSITY, null)
+            ?.takeIf { it in AppSettings.CONTENT_DENSITIES }
+            ?: AppSettings.DENSITY_NORMAL,
+        transitionStyle = prefs.getString(KEY_TRANSITION_STYLE, null)
+            ?.takeIf { it in AppSettings.TRANSITION_STYLES }
+            ?: AppSettings.TRANSITION_YANDEX,
     ).also { CensorshipSettings.preferUncensored = it.preferUncensored }
 
     private fun loadSearchSources(): Set<ServiceType> {
@@ -410,6 +417,80 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs.edit().putString(KEY_GLASS_LEVEL, normalized).apply()
         }
         _settings.update { (it ?: AppSettings()).copy(glassLevel = normalized) }
+    }
+
+    override suspend fun setGlassIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0.5f, 1.5f)
+        withContext(Dispatchers.IO) {
+            prefs.edit().putFloat(KEY_GLASS_INTENSITY, clamped).apply()
+        }
+        _settings.update { (it ?: AppSettings()).copy(glassIntensity = clamped) }
+    }
+
+    override suspend fun setContentDensity(density: String) {
+        val normalized = density.takeIf { it in AppSettings.CONTENT_DENSITIES }
+            ?: AppSettings.DENSITY_NORMAL
+        withContext(Dispatchers.IO) {
+            prefs.edit().putString(KEY_CONTENT_DENSITY, normalized).apply()
+        }
+        _settings.update { (it ?: AppSettings()).copy(contentDensity = normalized) }
+    }
+
+    override suspend fun setTransitionStyle(style: String) {
+        val normalized = style.takeIf { it in AppSettings.TRANSITION_STYLES }
+            ?: AppSettings.TRANSITION_YANDEX
+        withContext(Dispatchers.IO) {
+            prefs.edit().putString(KEY_TRANSITION_STYLE, normalized).apply()
+        }
+        _settings.update { (it ?: AppSettings()).copy(transitionStyle = normalized) }
+    }
+
+    override suspend fun applyAppearanceBatch(transform: (AppSettings) -> AppSettings) {
+        awaitLoaded()
+        var updated = AppSettings()
+        _settings.update { current ->
+            transform(current ?: AppSettings()).also { updated = it }
+        }
+        withContext(Dispatchers.IO) {
+            prefs.edit().apply {
+                putString(KEY_THEME_MODE, updated.themeMode.name)
+                putString(KEY_PALETTE_MODE, updated.paletteMode)
+                if (updated.customAccentColor == null) {
+                    remove(KEY_CUSTOM_ACCENT)
+                } else {
+                    putInt(KEY_CUSTOM_ACCENT, updated.customAccentColor)
+                }
+                putBoolean(KEY_ACCENT_ENABLED, updated.accentEnabled)
+                putBoolean(KEY_AMOLED_BLACK, updated.amoledBlack)
+                putBoolean(KEY_SERIF_DISPLAY, updated.serifDisplay)
+                putFloat(KEY_TEXT_SCALE, updated.textScale)
+                putString(KEY_SHAPE_STYLE, updated.shapeStyle)
+                putString(KEY_DOCK_STYLE, updated.dockStyle)
+                putString(KEY_DOCK_LABELS, updated.dockLabels)
+                putString(KEY_HOME_HERO_STYLE, updated.homeHeroStyle)
+                putBoolean(KEY_HOME_WAVE_PROMO, updated.homeShowWavePromo)
+                putString(KEY_PLAYER_LAYOUT, updated.playerLayout)
+                putString(KEY_COVER_SHAPE, updated.coverShape)
+                putString(KEY_COVER_SIZE, updated.coverSize)
+                putString(KEY_PLAYER_BACKDROP, updated.playerBackdrop)
+                putString(KEY_PROGRESS_STYLE, updated.progressStyle)
+                putFloat(KEY_LYRIC_SCALE, updated.lyricScale)
+                putBoolean(KEY_LYRIC_BOLD, updated.lyricBold)
+                putBoolean(KEY_LYRIC_BLUR, updated.lyricBlur)
+                putBoolean(KEY_MINI_CLOSE, updated.miniPlayerClose)
+                putBoolean(KEY_MINI_PROGRESS, updated.miniPlayerProgress)
+                putString(KEY_TAB_ORDER, updated.tabOrder.joinToString(","))
+                putString(KEY_HIDDEN_TABS, updated.hiddenTabs.joinToString(","))
+                putString(KEY_HOME_SECTION_ORDER, updated.homeSectionOrder.joinToString(","))
+                putString(KEY_HIDDEN_HOME_SECTIONS, updated.hiddenHomeSections.joinToString(","))
+                putString(KEY_LIBRARY_PLAYLIST_LAYOUT, updated.libraryPlaylistLayout)
+                putString(KEY_GLASS_LEVEL, updated.glassLevel)
+                putFloat(KEY_GLASS_INTENSITY, updated.glassIntensity)
+                putString(KEY_CONTENT_DENSITY, updated.contentDensity)
+                putString(KEY_TRANSITION_STYLE, updated.transitionStyle)
+                putString(KEY_APP_THEME, updated.appTheme)
+            }.apply()
+        }
     }
 
     override suspend fun setSerifDisplay(enabled: Boolean) {
@@ -768,6 +849,12 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_FADE_MS = "fade_ms"
 
         const val KEY_AUDIO_BUFFER_PROFILE = "audio_buffer_profile"
+
+        const val KEY_GLASS_INTENSITY = "glass_intensity"
+
+        const val KEY_CONTENT_DENSITY = "content_density"
+
+        const val KEY_TRANSITION_STYLE = "transition_style"
 
         val EQUALIZER_PRESETS = setOf("FLAT", "BASS", "VOCAL", "ROCK", "ELECTRONIC", "CUSTOM")
         const val KEY_LEGACY_SEARCH_SERVICE = "search_service"

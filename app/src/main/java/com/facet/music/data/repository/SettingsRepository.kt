@@ -67,6 +67,9 @@ data class AppSettings(
     val preferUncensored: Boolean = true,
     val fadeMs: Int = 0,
     val audioBufferProfile: String = "MEDIUM",
+    val glassIntensity: Float = 1f,
+    val contentDensity: String = DENSITY_NORMAL,
+    val transitionStyle: String = TRANSITION_YANDEX,
 ) {
     val isSpotifyConfigured: Boolean
         get() = spotifyClientId.isNotBlank() && spotifyClientSecret.isNotBlank()
@@ -164,6 +167,16 @@ data class AppSettings(
         const val PROGRESS_WAVE: String = "WAVE"
         const val PROGRESS_LINE: String = "LINE"
         val PROGRESS_STYLES = setOf(PROGRESS_WAVE, PROGRESS_LINE)
+
+        const val DENSITY_COMPACT: String = "COMPACT"
+        const val DENSITY_NORMAL: String = "NORMAL"
+        const val DENSITY_AIRY: String = "AIRY"
+        val CONTENT_DENSITIES = setOf(DENSITY_COMPACT, DENSITY_NORMAL, DENSITY_AIRY)
+
+        const val TRANSITION_CLOUD: String = "CLOUD"
+        const val TRANSITION_YANDEX: String = "YANDEX"
+        const val TRANSITION_SPOTIFY: String = "SPOTIFY"
+        val TRANSITION_STYLES = setOf(TRANSITION_CLOUD, TRANSITION_YANDEX, TRANSITION_SPOTIFY)
 
         val DEFAULT_HOME_SECTION_ORDER: List<String> = listOf(
             SECTION_HERO,
@@ -289,6 +302,14 @@ interface SettingsRepository {
     suspend fun setFadeMs(ms: Int)
 
     suspend fun setAudioBufferProfile(profile: String)
+
+    suspend fun setGlassIntensity(intensity: Float)
+
+    suspend fun setContentDensity(density: String)
+
+    suspend fun setTransitionStyle(style: String)
+
+    suspend fun applyAppearanceBatch(transform: (AppSettings) -> AppSettings)
 
     companion object {
         val DOWNLOAD_QUALITIES: List<Int> = listOf(128, 256, 320)

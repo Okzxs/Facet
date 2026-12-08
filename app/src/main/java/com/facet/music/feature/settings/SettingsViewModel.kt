@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.facet.music.core.analytics.AnalyticsEvents
+import com.facet.music.core.analytics.AnalyticsTracker
 import com.facet.music.core.player.PlaybackCache
 import com.facet.music.core.spotify.SpotifyAuthState
 import com.facet.music.core.ui.theme.AppearanceProfile
@@ -35,6 +37,7 @@ class SettingsViewModel @Inject constructor(
     private val playbackCache: PlaybackCache,
     private val profileStore: AppearanceProfileStore,
     private val themeProfileStore: ThemeProfileStore,
+    private val analyticsTracker: AnalyticsTracker,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
@@ -147,7 +150,8 @@ class SettingsViewModel @Inject constructor(
         themeProfileStore.save(currentTheme, ThemeProfile.from(current))
         val target = themeProfileStore.load(theme) ?: ThemeProfile.defaults(theme)
         viewModelScope.launch {
-            settingsRepository.applyThemeProfile(target)
+            settingsRepository.applyThemeProfile(target, preserveGlobals = true)
+            analyticsTracker.track(AnalyticsEvents.themeSelected(theme.key))
             _studioFeedback.value = StudioFeedback.THEME_APPLIED
         }
     }
@@ -158,13 +162,37 @@ class SettingsViewModel @Inject constructor(
         themeProfileStore.clear(theme)
         val profile = ThemeProfile.defaults(theme)
         viewModelScope.launch {
-            settingsRepository.applyThemeProfile(profile)
+            settingsRepository.applyThemeProfile(profile, preserveGlobals = true)
             _studioFeedback.value = StudioFeedback.PROFILE_RESET
         }
     }
 
     fun setGlassLevel(level: GlassLevel) {
-        viewModelScope.launch { settingsRepository.setGlassLevel(level.key) }
+        viewModelScope.launch {
+            settingsRepository.setGlassLevel(level.key)
+            analyticsTracker.track(AnalyticsEvents.glassSelected(level.key))
+        }
+    }
+
+    fun setGlassIntensity(intensity: Float) {
+        viewModelScope.launch { settingsRepository.setGlassIntensity(intensity) }
+    }
+
+    fun setContentDensity(density: String) {
+        viewModelScope.launch { settingsRepository.setContentDensity(density) }
+    }
+
+    fun setTransitionStyle(style: String) {
+        viewModelScope.launch {
+            settingsRepository.setTransitionStyle(style)
+            analyticsTracker.track(AnalyticsEvents.transitionSelected(style))
+        }
+    }
+
+    fun saveSoundCloudClientId(clientId: String) {
+        viewModelScope.launch {
+            settingsRepository.setSoundCloudClientId(clientId.trim())
+        }
     }
 
     fun setDockStyle(style: String) {        viewModelScope.launch { settingsRepository.setDockStyle(style) }

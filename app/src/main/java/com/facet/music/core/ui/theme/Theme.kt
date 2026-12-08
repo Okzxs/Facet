@@ -111,6 +111,9 @@ fun FacetTheme(
     textScale: Float = 1f,
     appTheme: ThemeFamily = ThemeFamily.CLOUD,
     glassLevel: GlassLevel = GlassLevel.OFF,
+    glassIntensity: Float = 1f,
+    contentDensity: String = com.facet.music.data.repository.AppSettings.DENSITY_NORMAL,
+    transitionStyle: String = com.facet.music.data.repository.AppSettings.TRANSITION_YANDEX,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -157,6 +160,7 @@ fun FacetTheme(
         baseScheme
     }
 
+    val powerSaveMode = rememberPowerSaveMode()
     MaterialTheme(
         colorScheme = colorScheme,
         motionScheme = MotionScheme.expressive(),
@@ -168,7 +172,14 @@ fun FacetTheme(
     ) {
         CompositionLocalProvider(
             LocalContentColor provides colorScheme.onBackground,
-            LocalFacetStyle provides FacetStyle(appTheme, glassLevel),
+            LocalFacetStyle provides FacetStyle(
+                family = appTheme,
+                glassLevel = glassLevel,
+                glassIntensity = glassIntensity,
+                contentDensity = contentDensity,
+                transitionStyle = transitionStyle,
+                powerSaveMode = powerSaveMode,
+            ),
         ) {
             content()
         }

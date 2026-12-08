@@ -20,10 +20,11 @@
 | Компонент | Технология | Версия |
 |-----------|-----------|--------|
 | Язык | Kotlin | 2.0.21 |
-| UI | Jetpack Compose + Material 3 | BOM 2024.11.00 |
+| UI | Jetpack Compose + Material 3 | BOM 2024.11.00 + `material3:1.4.0-alpha07` |
+| Стекло / цвета / виджет | Haze / MaterialKolor / Glance | 1.3.1 / 2.0.2 / 1.1.1 |
 | DI | Hilt | 2.52 |
 | Навигация | Navigation Compose | 2.8.4 |
-| Плеер | Media3 (ExoPlayer) | 1.5.0 |
+| Плеер | Media3 (ExoPlayer) | 1.9.4 |
 | БД | Room | 2.6.1 |
 | Стриминг (SC) | NewPipe Extractor | v0.26.5 |
 | Изображения | Coil 3 | 3.0.4 |
@@ -42,28 +43,53 @@
 ```
 com.facet.music
 ├── core/
-│   ├── di/              # Hilt модули (RepositoryModule)
-│   ├── network/         # OkHttp, NewPipeDownloader
-│   └── ui/
-│       ├── components/  # Переиспользуемые Compose-компоненты (TrackCard и др.)
-│       └── theme/       # Color.kt, Type.kt, Theme.kt (Dynamic Color)
+│   ├── analytics/       # Аналитика и агрегаты
+│   ├── di/              # Hilt модули (RepositoryModule и др.)
+│   ├── diagnostics/     # CrashReporter (локальные crash-отчёты)
+│   ├── download/        # Скачивание треков и ID3-теги
+│   ├── error/           # UiError
+│   ├── home/            # Хелперы главной
+│   ├── i18n/            # Локализация
+│   ├── import/          # Сервис и парсеры импорта плейлистов
+│   ├── location/        # Геолокация (coarse)
+│   ├── lyrics/          # LRCLIB, кэш и синхронизация текстов
+│   ├── navigation/      # Навигационные события
+│   ├── network/         # OkHttp (@ApiClient/@MediaClient), NewPipeDownloader
+│   ├── player/          # PlayerController, PlaybackSessionCoordinator, кэш Media3
+│   ├── search/          # SearchSuggestions, Translit, SearchHistoryStore
+│   ├── security/        # SecureStore (Tink AES-256-GCM + Android Keystore)
+│   ├── service/         # Статусы сервисов и ServiceProbe
+│   ├── source/          # PlayableSource, PlaybackResolver, TrackMatcher
+│   ├── spotify/         # Spotify OAuth 2.0 PKCE
+│   ├── text/            # MusicNormalizer
+│   ├── ui/
+│   │   ├── components/  # Переиспользуемые Compose-компоненты (TrackCard, CloudBottomShelf и др.)
+│   │   └── theme/       # Color.kt, Type.kt, Theme.kt, ThemeProfileStore, GlassLevel, Motion.kt
+│   ├── util/            # Утилиты
+│   ├── wave/            # WaveEngine, CandidateSource, TasteProfileProvider
+│   └── widget/          # Glance-виджеты плеера
 ├── data/
-│   ├── model/           # Доменные модели (Track, Source, LyricLine…)
+│   ├── local/           # AppDatabase (Room v21), DAO, Entity, DatabaseMigrations
+│   ├── model/           # Доменные модели (Track, Artist, Source, LyricLine…)
 │   ├── repository/      # Интерфейсы репозиториев
-│   └── source/
-│       └── soundcloud/  # SoundCloudApi (api-v2) + SoundCloudRepositoryImpl
+│   └── source/          # Реализации источников (soundcloud, youtube, deezer, artist, wave…)
 ├── feature/
+│   ├── artist/          # ArtistScreen + ArtistViewModel
 │   ├── home/            # HomeScreen + HomeViewModel
-│   ├── search/          # SearchScreen + SearchViewModel
-│   ├── player/          # PlayerScreen + PlayerViewModel
+│   ├── imports/         # ImportScreen + ImportViewModel
 │   ├── library/         # LibraryScreen + LibraryViewModel
+│   ├── onboarding/      # OnboardingScreen
+│   ├── player/          # PlayerScreen + PlayerViewModel
+│   ├── playlist/        # PlaylistScreen + PlaylistViewModel
+│   ├── search/          # SearchScreen + SearchViewModel
+│   ├── settings/        # SettingsHubScreen, Studio, Playback/Privacy/Diagnostics/About/Advanced
 │   └── wave/            # WaveScreen + WaveViewModel (Моя волна)
 ├── navigation/          # Screen.kt, AppNavGraph.kt
 ├── MainActivity.kt
-└── FacetApp.kt        # @HiltAndroidApp, NewPipe.init()
+└── FacetApp.kt          # @HiltAndroidApp, NewPipe.init(), CrashReporter
 ```
 
-**БД:** Room v20, `exportSchema = true` (схемы в `app/schemas`), миграции собраны в `DatabaseMigrations.kt` (`ALL_MIGRATIONS`); каждая миграция покрыта изолированным тестом в `DatabaseMigrationTest` (базовые схемы v1–v3, не экспортированные ранее, восстановлены DDL-заглушками). `MIGRATION_14_15` обнуляет `streamUrl`/`previewSeconds` у старых строк Deezer/Apple и удаляет их кэш поиска и аудио; `MIGRATION_15_16` удаляет `audio_cache` и создаёт `resolved_matches` (PK `originalTrackId`: `matchedSource`, `matchedUrl`, `confidence`, `createdAt`); `MIGRATION_16_17` создаёт `artist_cache` (PK `key`: `json`, `fetchedAt`), `followed_artists` (PK `artistKey`: `source`, `url`, `name`, `avatarUrl`, `followedAt`) и колонку `artistUrl` во всех таблицах с треками; `MIGRATION_17_18` создаёт `wave_impressions`, `wave_sessions`, `artist_blocklist` и колонку `play_history.playedFraction`; `MIGRATION_19_20` создаёт `canonical_tracks` (PK `canonicalKey`) и `track_variants` (PK `canonicalKey`+`trackId`, индексы по `trackId` и `lastCheckedAt`, полный `Track` в `trackJson`). Канонический слой — read-model: очередь, лайки, история и плейлисты продолжают жить на `trackId`; `CanonicalTrackRepositoryImpl` группирует треки по `MusicNormalizer.trackKey`, хранит варианты 60 дней и канонические записи 180 дней, `PlaybackResolver` перед внешним матчем пробует `fallbackFor`. Observe-методы скачанного проверяют файл на диске и вычищают мусорные записи из БД; сбои БД в лайках не крашат приложение (`runCatching` + `rethrowCancellation`, ошибка в UI). Дизлайки живут в `disliked_tracks` (`DislikedTrackDao`) и исключают треки из рекомендаций (`RecommendationPlanner.filterDisliked`). Кэш поиска — `search_cache` (PK `query`: `source`, сырой `jsonResponse`, `timestamp`); `SearchCacheRepository` отдаёт ответ моложе 24 ч, просроченные записи удаляются лениво при чтении и при каждой записи.
+**БД:** Room v21, `exportSchema = true` (схемы в `app/schemas`), миграции собраны в `DatabaseMigrations.kt` (`ALL_MIGRATIONS`); каждая миграция покрыта изолированным тестом в `DatabaseMigrationTest` (базовые схемы v1–v3, не экспортированные ранее, восстановлены DDL-заглушками). `MIGRATION_14_15` обнуляет `streamUrl`/`previewSeconds` у старых строк Deezer/Apple и удаляет их кэш поиска и аудио; `MIGRATION_15_16` удаляет `audio_cache` и создаёт `resolved_matches` (PK `originalTrackId`: `matchedSource`, `matchedUrl`, `confidence`, `createdAt`); `MIGRATION_16_17` создаёт `artist_cache` (PK `key`: `json`, `fetchedAt`), `followed_artists` (PK `artistKey`: `source`, `url`, `name`, `avatarUrl`, `followedAt`) и колонку `artistUrl` во всех таблицах с треками; `MIGRATION_17_18` создаёт `wave_impressions`, `wave_sessions`, `artist_blocklist` и колонку `play_history.playedFraction`; `MIGRATION_19_20` создаёт `canonical_tracks` (PK `canonicalKey`) и `track_variants` (PK `canonicalKey`+`trackId`, индексы по `trackId` и `lastCheckedAt`, полный `Track` в `trackJson`); `MIGRATION_20_21` создаёт `queue_meta` для атомарного сохранения очереди, индекса и позиции в одной транзакции. Канонический слой — read-model: очередь, лайки, история и плейлисты продолжают жить на `trackId`; `CanonicalTrackRepositoryImpl` группирует треки по `MusicNormalizer.trackKey`, хранит варианты 60 дней и канонические записи 180 дней, `PlaybackResolver` перед внешним матчем пробует `fallbackFor`. Observe-методы скачанного проверяют файл на диске и вычищают мусорные записи из БД; сбои БД в лайках не крашат приложение (`runCatching` + `rethrowCancellation`, ошибка в UI). Дизлайки живут в `disliked_tracks` (`DislikedTrackDao`) и исключают треки из рекомендаций (`RecommendationPlanner.filterDisliked`). Кэш поиска — `search_cache` (PK `query`: `source`, сырой `jsonResponse`, `timestamp`); `SearchCacheRepository` отдаёт ответ моложе 24 ч, просроченные записи удаляются лениво при чтении и при каждой записи.
 
 ---
 
@@ -240,12 +266,22 @@ com.facet.music
 - **Экраны.** Home — Bento с гигантской Wave-карточкой и крупными carousel; Search — компактный заголовок при запросе + Bento-сетка; Library — Bento-фавориты/плейлисты; Settings — cloud-hero + быстрые 2×2 переходы; Artist — кинематографичный hero с fallback-монограммой; Import — pill-вкладки и облачные пустые состояния. `cloudScrollScale` даёт iOS-подобное уменьшение карточек у краёв carousel.
 - **Плеер.** Для ахроматичной обложки `PlayerDynamicColors.withCloudAccent` подставляет primary темы вместо серого; это сохраняет читаемость и фирменный ирис.
 
+---
+
+## Темы, стекло и хаб настроек (сессии 106–107, 04.12.2026)
+
+- **Минимальный Cloud UI.** Главная упрощена (убраны пустые Bento-секции; Wave-карточка, строка «Продолжить», чарты списком, жанры чипами), библиотека/поиск/волна/артист/настройки переведены на плоские списки без перегруженных Bento-плиток.
+- **Темы (`ThemeFamily`).** В студии доступны 3 темы: `Classic`, `Cloud`, `Flow`. `ThemeProfileStore` хранит отдельный `ThemeProfile` для каждой темы (палитра, акцент, светлая/тёмная, формы, док, порядок вкладок и секций, плеер, лирика, стекло); переключение сохраняет текущую тему и применяет настройки новой без перезапуска.
+- **Flow-шторка.** Плеер в `Flow` открывается как Material 3 `ModalBottomSheet` (drag-handle, скруглённый верх, свайп вниз; пока 2 состояния — скрытая/развёрнутая, без среднего `Collapsed`), тогда как `Cloud` и `Classic` остаются full-screen. В настройках и их подэкранах нижний док и мини-плеер скрыты.
+- **Стекло (`GlassLevel`).** `OFF` / `TINT` / `BLUR` / `LIQUID` (по умолчанию `OFF`): `BLUR` и `LIQUID` используют Haze 1.3.1 на контенте NavHost и нижнем доке.
+- **Хаб настроек и диагностика.** Единый `SettingsHubScreen` с живым поиском по разделам и отдельными подэкранами (оформление/студия, язык, плеер и звук, интеграции, приватность, диагностика, о приложении, расширенные настройки). `CrashReporter` сохраняет до 20 локальных crash-отчётов для просмотра, шаринга и очистки.
+
 ## Жёсткие правила
 
 ### Версии
 - **НЕ менять** версии библиотек без явного указания пользователя
 - **НЕ обновлять** AGP выше 8.5.2 (совместимость с текущей средой)
-- Окружение: Windows, слабый ноут (i3-5005u, AMD radeon R7 M360, 8GB RAM). Не предлагать Android Studio и эмулятор. Установка APK — на реальный телефон через adb по WiFi
+- Окружение: Linux (ранее Windows), ограничение по ОЗУ — **8 GB RAM**. Не предлагать Android Studio и эмулятор. Установка APK — на реальный телефон через `adb` (Wi-Fi или USB).
 
 ### Сборка и память
 - **Локальная сборка Release запрещена из-за нехватки ОЗУ. Release собирается только через CI/CD** (`.github/workflows/android_release.yml` — тег `v*` или ручной запуск; R8/minify в локальной среде вызывал OOM Killer и падение системы). Локально разрешены только `assembleDebug`, `compileDebugKotlin`, `testDebugUnitTest`; **ни при каких условиях не запускать `assembleRelease`/`minifyReleaseWithR8`**. Release APK получить: пуш тега `v*` и скачать артефакт из GitHub Actions.
@@ -257,7 +293,7 @@ com.facet.music
 
 ### Процесс разработки
 - Перед правками **кратко озвучивать план** (какие файлы затрагиваются)
-- **Собирать проект** (`.\gradlew assembleDebug`) после каждой фичи
+- **Собирать проект** (`./gradlew assembleDebug`) после каждой фичи
 - Если сборка падает **дважды подряд на одной ошибке** — остановиться и спросить
 - При падении сборки: **самостоятельно** исправлять файлы и пересобирать (до 2 попыток на одну ошибку), не спрашивая пользователя
 - В НАЧАЛЕ сессии: сверить PROGRESS.md с фактическим кодом и дополнить, если он устарел
@@ -281,28 +317,39 @@ com.facet.music
 После того как ты выполнил сборку, тесты, коммит и пуш, ты ОБЯЗАН отправить свой подробный отчёт мне в Telegram.
 Для отправки отчета бери токен из переменной окружения TG_TOKEN (при необходимости загрузи её из `.env` в корне проекта; файл в `.gitignore`).
 
-curl.exe -s -X POST "https://api.telegram.org/bot$env:TG_TOKEN/sendMessage" --data-urlencode "chat_id=7944683834" --data-urlencode "parse_mode=Markdown" --data-urlencode "text=Твой подробный отчёт тут"
+```bash
+TG_TOKEN=$(grep -E '^TG_TOKEN=' .env | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")
+curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=7944683834" --data-urlencode "parse_mode=Markdown" --data-urlencode "text=Твой подробный отчёт тут"
+```
 
 ---
 
 ## Доменная модель трека
 
 ```kotlin
+@Serializable
 data class Track(
-    val id: String,            // SC: URL трека; другие: собственный ID
-    val source: Source,        // SOUNDCLOUD, SPOTIFY, YANDEX, VK, LOCAL
+    val id: String,
+    val source: Source,
     val title: String,
     val artist: String,
-    val artistUrl: String? = null,   // канал исполнителя для экрана артиста
+    val artistUrl: String? = null,
     val artworkUrl: String?,
-    val streamUrl: String?,    // null до вызова resolveStreamUrl()
-    val durationMs: Long,      // миллисекунды
+    val streamUrl: String?,
+    val durationMs: Long,
     val genre: String?,
     val liked: Boolean = false,
-    val transcodingUrl: String? = null, // SC: URL страницы трека для resolve
-    val externalId: String? = null,     // SC: числовой id для /tracks/{id}
-    val isSubscriptionOnly: Boolean = false, // SoundCloud Go+
+    val transcodingUrl: String? = null,
+    val externalId: String? = null,
+    val isSubscriptionOnly: Boolean = false,
+    val isrc: String? = null,
+    val previewSeconds: Int? = null,
+    val sourceCount: Int = 1,
+    val playCount: Long = 0L,
 )
+
+@Serializable
+enum class Source { SOUNDCLOUD, YOUTUBE, SPOTIFY, YANDEX, VK, DEEZER, APPLE, LOCAL }
 ```
 
 ---

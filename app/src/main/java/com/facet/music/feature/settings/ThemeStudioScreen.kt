@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -175,7 +176,8 @@ fun ThemeStudioScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             StudioHeader(onBack = onBack)
@@ -221,6 +223,62 @@ fun ThemeStudioScreen(
                             text = stringResource(R.string.studio_glass_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (settings.glassLevel != GlassLevel.OFF.key) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.studio_glass_intensity),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.studio_glass_intensity_value,
+                                        (settings.glassIntensity * 100).toInt(),
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Slider(
+                                value = settings.glassIntensity,
+                                onValueChange = viewModel::setGlassIntensity,
+                                valueRange = 0.5f..1.5f,
+                                steps = 9,
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        StudioChipRow(
+                            title = stringResource(R.string.studio_transitions),
+                            options = listOf(
+                                AppSettings.TRANSITION_YANDEX to R.string.studio_transition_yandex,
+                                AppSettings.TRANSITION_SPOTIFY to R.string.studio_transition_spotify,
+                                AppSettings.TRANSITION_CLOUD to R.string.studio_transition_cloud,
+                            ),
+                            selected = settings.transitionStyle,
+                            onSelect = viewModel::setTransitionStyle,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.studio_transitions_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        StudioChipRow(
+                            title = stringResource(R.string.studio_density),
+                            options = listOf(
+                                AppSettings.DENSITY_COMPACT to R.string.studio_density_compact,
+                                AppSettings.DENSITY_NORMAL to R.string.studio_density_normal,
+                                AppSettings.DENSITY_AIRY to R.string.studio_density_airy,
+                            ),
+                            selected = settings.contentDensity,
+                            onSelect = viewModel::setContentDensity,
                         )
                         Spacer(Modifier.height(6.dp))
                         TextButton(onClick = viewModel::resetCurrentTheme) {

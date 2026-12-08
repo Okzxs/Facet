@@ -47,6 +47,9 @@ data class ThemeProfile(
     val hiddenHomeSections: Set<String> = emptySet(),
     val libraryPlaylistLayout: String = AppSettings.LIBRARY_LIST,
     val glassLevel: String = GlassLevel.OFF.key,
+    val glassIntensity: Float = 1f,
+    val contentDensity: String = AppSettings.DENSITY_NORMAL,
+    val transitionStyle: String = AppSettings.TRANSITION_YANDEX,
     val appTheme: String = ThemeFamily.CLOUD.key,
 ) {
     fun sanitized(): ThemeProfile = copy(
@@ -80,6 +83,11 @@ data class ThemeProfile(
             .takeIf { it in AppSettings.LIBRARY_LAYOUTS }
             ?: AppSettings.LIBRARY_LIST,
         glassLevel = GlassLevel.fromName(glassLevel).key,
+        glassIntensity = glassIntensity.coerceIn(0.5f, 1.5f),
+        contentDensity = contentDensity.takeIf { it in AppSettings.CONTENT_DENSITIES }
+            ?: AppSettings.DENSITY_NORMAL,
+        transitionStyle = transitionStyle.takeIf { it in AppSettings.TRANSITION_STYLES }
+            ?: AppSettings.TRANSITION_YANDEX,
         appTheme = ThemeFamily.fromName(appTheme).key,
     )
 
@@ -121,6 +129,9 @@ data class ThemeProfile(
             hiddenHomeSections = settings.hiddenHomeSections,
             libraryPlaylistLayout = settings.libraryPlaylistLayout,
             glassLevel = settings.glassLevel,
+            glassIntensity = settings.glassIntensity,
+            contentDensity = settings.contentDensity,
+            transitionStyle = settings.transitionStyle,
             appTheme = settings.appTheme,
         ).sanitized()
 
@@ -148,6 +159,7 @@ data class ThemeProfile(
                 playerLayout = AppSettings.LAYOUT_SIDE,
                 playerBackdrop = AppSettings.BACKDROP_SOLID,
                 glassLevel = GlassLevel.OFF.key,
+                transitionStyle = AppSettings.TRANSITION_SPOTIFY,
                 appTheme = ThemeFamily.CLASSIC.key,
             ).sanitized()
 
@@ -157,6 +169,7 @@ data class ThemeProfile(
                 shapeStyle = "DEFAULT",
                 homeHeroStyle = AppSettings.HERO_MINIMAL,
                 glassLevel = GlassLevel.OFF.key,
+                transitionStyle = AppSettings.TRANSITION_CLOUD,
                 appTheme = ThemeFamily.CLOUD.key,
             ).sanitized()
 
@@ -180,41 +193,52 @@ data class ThemeProfile(
                 playerBackdrop = AppSettings.BACKDROP_COVER,
                 progressStyle = AppSettings.PROGRESS_WAVE,
                 glassLevel = GlassLevel.OFF.key,
+                transitionStyle = AppSettings.TRANSITION_YANDEX,
                 appTheme = ThemeFamily.FLOW.key,
             ).sanitized()
         }
     }
 }
 
-suspend fun SettingsRepository.applyThemeProfile(profile: ThemeProfile) {
+suspend fun SettingsRepository.applyThemeProfile(
+    profile: ThemeProfile,
+    preserveGlobals: Boolean = true,
+) {
     val safe = profile.sanitized()
-    setThemeMode(ThemeMode.entries.firstOrNull { it.name == safe.themeMode } ?: ThemeMode.SYSTEM)
-    setPaletteMode(safe.paletteMode)
-    setCustomAccentColor(safe.customAccentColor)
-    setAccentEnabled(safe.accentEnabled)
-    setAmoledBlack(safe.amoledBlack)
-    setSerifDisplay(safe.serifDisplay)
-    setTextScale(safe.textScale)
-    setShapeStyle(safe.shapeStyle)
-    setDockStyle(safe.dockStyle)
-    setDockLabels(safe.dockLabels)
-    setHomeHeroStyle(safe.homeHeroStyle)
-    setHomeShowWavePromo(safe.homeShowWavePromo)
-    setPlayerLayout(safe.playerLayout)
-    setCoverShape(safe.coverShape)
-    setCoverSize(safe.coverSize)
-    setPlayerBackdrop(safe.playerBackdrop)
-    setProgressStyle(safe.progressStyle)
-    setLyricScale(safe.lyricScale)
-    setLyricBold(safe.lyricBold)
-    setLyricBlur(safe.lyricBlur)
-    setMiniPlayerClose(safe.miniPlayerClose)
-    setMiniPlayerProgress(safe.miniPlayerProgress)
-    setTabOrder(safe.tabOrder)
-    setHiddenTabs(safe.hiddenTabs)
-    setHomeSectionOrder(safe.homeSectionOrder)
-    setHiddenHomeSections(safe.hiddenHomeSections)
-    setLibraryPlaylistLayout(safe.libraryPlaylistLayout)
-    setGlassLevel(safe.glassLevel)
-    setAppTheme(safe.appTheme)
+    applyAppearanceBatch { current ->
+        current.copy(
+            themeMode = ThemeMode.entries.firstOrNull { it.name == safe.themeMode } ?: ThemeMode.SYSTEM,
+            paletteMode = safe.paletteMode,
+            customAccentColor = safe.customAccentColor,
+            accentEnabled = safe.accentEnabled,
+            amoledBlack = safe.amoledBlack,
+            serifDisplay = safe.serifDisplay,
+            textScale = if (preserveGlobals) current.textScale else safe.textScale,
+            shapeStyle = safe.shapeStyle,
+            dockStyle = safe.dockStyle,
+            dockLabels = safe.dockLabels,
+            homeHeroStyle = safe.homeHeroStyle,
+            homeShowWavePromo = safe.homeShowWavePromo,
+            playerLayout = safe.playerLayout,
+            coverShape = safe.coverShape,
+            coverSize = safe.coverSize,
+            playerBackdrop = safe.playerBackdrop,
+            progressStyle = safe.progressStyle,
+            lyricScale = safe.lyricScale,
+            lyricBold = safe.lyricBold,
+            lyricBlur = safe.lyricBlur,
+            miniPlayerClose = safe.miniPlayerClose,
+            miniPlayerProgress = safe.miniPlayerProgress,
+            tabOrder = if (preserveGlobals) current.tabOrder else safe.tabOrder,
+            hiddenTabs = if (preserveGlobals) current.hiddenTabs else safe.hiddenTabs,
+            homeSectionOrder = safe.homeSectionOrder,
+            hiddenHomeSections = safe.hiddenHomeSections,
+            libraryPlaylistLayout = safe.libraryPlaylistLayout,
+            glassLevel = safe.glassLevel,
+            glassIntensity = safe.glassIntensity,
+            contentDensity = safe.contentDensity,
+            transitionStyle = safe.transitionStyle,
+            appTheme = safe.appTheme,
+        )
+    }
 }

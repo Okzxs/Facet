@@ -31,6 +31,12 @@ object AnalyticsEvents {
     const val APP_OPEN = "app_open"
     const val TRACK_PLAY = "track_play"
     const val WAVE_SUMMARY = "wave_summary"
+
+    fun themeSelected(theme: String): String = "theme:${theme.lowercase()}"
+
+    fun glassSelected(level: String): String = "glass:${level.lowercase()}"
+
+    fun transitionSelected(style: String): String = "transition:${style.lowercase()}"
 }
 
 @Singleton

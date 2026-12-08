@@ -1,8 +1,18 @@
 # PROGRESS.md — История разработки
 
-## Последнее обновление: 29.11.2026 (релиз 1.2.0)
+## Последнее обновление: 08.12.2026 (сессия 108)
 
 ---
+
+## Сессия 108: 3-якорная шторка, переходы Spotify/Яндекс, AGSL Liquid Glass и полировка настроек (08.12.2026)
+
+- **3-якорная шторка плеера (`PlayerBottomSheet.kt`).** Заменён `ModalBottomSheet` на собственную шторку с 3 якорями (`Hidden` / `Collapsed` / `Expanded`), физикой Яндекс Музыки (`300 мс`) и Spotify (`480 мс CubicBezier(0.3,0,0,1)` + spring `1500/0.72`). Плавное масштабирование и скругление фона `NavHost` + уезд нижнего дока по мере раскрытия, поддержка `PredictiveBackHandler`, динамический отступ drag-handle от статус-бара, без конфликта с жестами `PlayerScreen` и скроллом текста песни.
+- **Переходы экранов (`AppNavGraph.kt`).** Добавлены плавные push/pop-переходы с параллаксом (`-20%` + `scale 0.97`) и мягкий cross-slide вкладок для стилей `Яндекс` и `Spotify`; выбор стиля переходов (`Яндекс (3 якоря)` / `Spotify (peek)` / `Cloud`) вынесен в Студию.
+- **Настоящий Liquid Glass (`LiquidGlass.kt`, `CloudBottomShelf.kt`, `ExpressiveBottomDock.kt`, `PlayerScreen.kt`).** Исправлен порядок модификаторов Haze в плавающем доке (`padding` до `clip`/`hazeEffect`). Добавлен AGSL `RuntimeShader` (Android 13+ / API 33+: преломление по краю, хроматическая аберрация и блик) на активную вкладку дока в режиме `LIQUID`, с автоматическим откатом в `BLUR`/`TINT` на API <33 и при энергосбережении (`PowerManager`). В `CloudPlayerPanel` убрано принудительное перекрытие alpha `0.97f`, добавлен градиентный specular rim; в Студии появились слайдер «Сила стекла» (`50–150%`) и «Плотность отступов».
+- **Атомарная смена тем.** `SettingsRepositoryImpl.applyAppearanceBatch` применяет профиль темы за 1 транзакцию `SharedPreferences` и 1 обновление `StateFlow` (вместо 29 последовательных перерисовок); глобальные настройки (`textScale`, `tabOrder`, `hiddenTabs`) сохраняются при смене темы.
+- **Хаб настроек, Интеграции и Диагностика.** Глубокий живой поиск по конкретным пунктам настроек; в `IntegrationsSettingsScreen` перенесены рабочие поля Spotify (Client ID/Secret + OAuth) и SoundCloud Client ID; в `PlaybackSettingsScreen` добавлены кроссфейд, буфер, цензура и переход к оптимизации батареи; в `DiagnosticsScreen` исправлено реактивное обновление после «Очистить», чтение/удаление вынесено на `Dispatchers.IO`, добавлен скроллируемый моноширинный просмотр и копирование; в `SettingsPage` добавлены фон и `navigationBarsPadding`.
+- **Аналитика и краши.** `CrashReporter` сохраняет компактную анонимную сигнатуру краша (`crash:<Type>:<File>:<Line>`) для отправки при следующем запуске через `AnalyticsTracker` (строго при включённом `analyticsEnabled`), плюс трекинг выбранной темы, уровня стекла и стиля переходов.
+- **Проверка.** `testDebugUnitTest` — **517 тестов, 0 failures (1 skipped)** (добавлены `PlayerBottomSheetTest` и расширен `ThemeProfileTest`); `assembleDebug` — BUILD SUCCESSFUL; живая проверка на Samsung SM-A266B (192.168.1.106:45135): Home + AGSL-линза, Expanded/Collapsed шторка, поиск в настройках, Студия, Интеграции. Release локально не собирался.
 
 ## Сессия 107: хаб настроек и локальная диагностика (04.12.2026)
 

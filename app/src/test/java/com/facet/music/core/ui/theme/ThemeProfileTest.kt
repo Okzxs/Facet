@@ -62,6 +62,27 @@ class ThemeProfileTest {
         assertEquals(GlassLevel.OFF.key, cloud.glassLevel)
         assertEquals(GlassLevel.OFF.key, flow.glassLevel)
         assertEquals(AppSettings.LIBRARY_LIST, flow.libraryPlaylistLayout)
+        assertEquals(AppSettings.TRANSITION_YANDEX, flow.transitionStyle)
+        assertEquals(AppSettings.TRANSITION_CLOUD, cloud.transitionStyle)
+        assertEquals(AppSettings.TRANSITION_SPOTIFY, classic.transitionStyle)
+    }
+
+    @Test
+    fun `new glass intensity density and transition survive json round trip`() {
+        val original = ThemeProfile(
+            glassLevel = GlassLevel.LIQUID.key,
+            glassIntensity = 1.35f,
+            contentDensity = AppSettings.DENSITY_AIRY,
+            transitionStyle = AppSettings.TRANSITION_SPOTIFY,
+            appTheme = ThemeFamily.FLOW.key,
+        ).sanitized()
+
+        val parsed = ThemeProfile.parse(original.toJson())
+
+        assertEquals(original, parsed)
+        assertEquals(1.35f, parsed?.glassIntensity)
+        assertEquals(AppSettings.DENSITY_AIRY, parsed?.contentDensity)
+        assertEquals(AppSettings.TRANSITION_SPOTIFY, parsed?.transitionStyle)
     }
 
     @Test

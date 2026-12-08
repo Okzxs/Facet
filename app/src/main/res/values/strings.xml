@@ -655,7 +655,7 @@
     <string name="studio_glass_blur">Blur</string>
     <string name="studio_glass_liquid">Liquid</string>
     <string name="studio_glass">Glass surfaces</string>
-    <string name="studio_glass_hint">Glass level. Tint is the safe fallback, Blur uses Haze, Liquid is the deepest blur with a rim. Off by default.</string>
+    <string name="studio_glass_hint">Off by default. Tint is a safe fallback, Blur uses Haze, Liquid adds an AGSL refractive lens on Android 13+.</string>
     <string name="studio_theme_reset">Reset current theme</string>
     <string name="studio_theme_applied">Theme applied and saved</string>
     <string name="theme_classic_title">Classic</string>
@@ -827,4 +827,20 @@
     <string name="studio_buffer_medium">Medium</string>
     <string name="studio_buffer_large">Large</string>
     <string name="studio_buffer_hint">Applies the next time playback starts</string>
+
+    <string name="studio_glass_intensity">Glass intensity</string>
+    <string name="studio_glass_intensity_value">%1$d%%</string>
+    <string name="studio_transitions">Transitions &amp; sheet</string>
+    <string name="studio_transitions_hint">Player sheet physics and screen slide feel</string>
+    <string name="studio_transition_cloud">Cloud</string>
+    <string name="studio_transition_yandex">Yandex (3 stops)</string>
+    <string name="studio_transition_spotify">Spotify (peek)</string>
+    <string name="studio_density">Spacing density</string>
+    <string name="studio_density_compact">Compact</string>
+    <string name="studio_density_normal">Balanced</string>
+    <string name="studio_density_airy">Airy</string>
+    <string name="settings_diagnostics_copy">Copy</string>
+    <string name="settings_diagnostics_copied">Copied to clipboard</string>
+    <string name="settings_soundcloud_client_id">SoundCloud Client ID</string>
+    <string name="settings_soundcloud_hint">Optional key for faster api-v2 search and likes import</string>
 </resources>

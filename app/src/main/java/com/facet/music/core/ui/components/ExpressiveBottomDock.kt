@@ -7,7 +7,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,8 +42,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.facet.music.core.ui.theme.GlassLevel
+import com.facet.music.core.ui.theme.LocalFacetStyle
 import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.cloudPress
+import com.facet.music.core.ui.theme.glassRimBorder
+import com.facet.music.core.ui.theme.liquidLens
 import com.facet.music.navigation.BottomNavItem
 
 enum class DockLabels {
@@ -119,23 +125,47 @@ private fun DockItem(
         animationSpec = Motion.bounce(),
         label = "dockSelectionScale",
     )
+    val style = LocalFacetStyle.current
+    val effectiveGlass = style.effectiveGlassLevel
+    val useLens = selected && effectiveGlass.usesLiquidLens
+    val darkSurface = isSystemInDarkTheme()
     val containerColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            when (effectiveGlass) {
+                GlassLevel.LIQUID -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
+                GlassLevel.BLUR -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
+                GlassLevel.TINT -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.86f)
+                GlassLevel.OFF -> MaterialTheme.colorScheme.secondaryContainer
+            }
         } else {
             androidx.compose.ui.graphics.Color.Transparent
         },
         animationSpec = Motion.spatialFast(),
         label = "dockContainer",
     )
+    val pillShape = RoundedCornerShape(percent = 50)
+    val pillBorder = if (selected && effectiveGlass != GlassLevel.OFF) {
+        glassRimBorder(effectiveGlass, style.glassIntensity)
+    } else {
+        null
+    }
     Column(
         modifier = modifier
             .graphicsLayer {
                 scaleX = selectionScale
                 scaleY = selectionScale
             }
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(pillShape)
+            .liquidLens(
+                enabled = useLens,
+                intensity = style.glassIntensity,
+                cornerRadiusDp = 28.dp,
+                isDark = darkSurface,
+            )
             .background(containerColor)
+            .then(
+                if (pillBorder != null) Modifier.border(pillBorder, pillShape) else Modifier,
+            )
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,

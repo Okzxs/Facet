@@ -12,6 +12,8 @@ object CrashReporter {
 
     private const val MAX_REPORTS = 20
     private const val DIR = "diagnostics/crashes"
+    private const val PREFS = "facet_diagnostics"
+    private const val KEY_PENDING_SIGNATURE = "pending_crash_signature"
 
     fun install(context: Context) {
         val appContext = context.applicationContext
@@ -20,6 +22,15 @@ object CrashReporter {
             runCatching { write(appContext, thread.name, error) }
             previous?.uncaughtException(thread, error)
         }
+    }
+
+    fun consumePendingSignature(context: Context): String? {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val value = prefs.getString(KEY_PENDING_SIGNATURE, null)?.takeIf { it.isNotBlank() }
+        if (value != null) {
+            prefs.edit().remove(KEY_PENDING_SIGNATURE).apply()
+        }
+        return value
     }
 
     fun reports(context: Context): List<File> {
@@ -35,7 +46,28 @@ object CrashReporter {
         reports(context).forEach { runCatching { it.delete() } }
     }
 
+    private fun buildSignature(error: Throwable): String {
+        val name = error::class.java.simpleName.ifBlank { "Error" }
+        val frame = error.stackTrace.firstOrNull { it.className.startsWith("com.facet.music") }
+            ?: error.stackTrace.firstOrNull()
+        val loc = if (frame != null) {
+            val file = frame.fileName ?: frame.className.substringAfterLast('.')
+            "$file:${frame.lineNumber}"
+        } else {
+            "unknown"
+        }
+        return "crash:$name:$loc".take(120)
+    }
+
     private fun write(context: Context, thread: String, error: Throwable) {
+        val signature = buildSignature(error)
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_PENDING_SIGNATURE, signature)
+                .commit()
+        }
         val dir = File(context.filesDir, DIR)
         if (!dir.exists() && !dir.mkdirs()) return
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())

@@ -25,11 +25,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +41,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -80,10 +79,15 @@ import com.facet.music.feature.artist.ArtistScreen
 import com.facet.music.feature.home.HomeScreen
 import com.facet.music.feature.library.LibraryScreen
 import com.facet.music.feature.library.LikedTracksScreen
+import com.facet.music.feature.player.AnchoredPlayerSheetHost
+import com.facet.music.feature.player.PlayerSheetAnchor
+import com.facet.music.feature.player.SpotifyInHardEasing
+import com.facet.music.feature.player.YandexSheetEasing
 import com.facet.music.feature.player.dismissThresholdPx
 import com.facet.music.feature.player.PlayerSwipeState
 import com.facet.music.feature.player.PlayerViewModel
 import com.facet.music.feature.player.PlayerScreen
+import com.facet.music.feature.player.rememberPlayerSheetState
 import com.facet.music.feature.playlist.PlaylistScreen
 import com.facet.music.feature.search.SearchScreen
 import com.facet.music.feature.settings.AboutSettingsScreen
@@ -99,7 +103,7 @@ import com.facet.music.feature.wave.WaveScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppNavGraph(
     settings: AppSettings,
@@ -208,10 +212,22 @@ fun AppNavGraph(
     val scope = rememberCoroutineScope()
 
     val playerSwipe = remember { PlayerSwipeState(scope) }
-    val flowSheet = LocalFacetStyle.current.family == ThemeFamily.FLOW
+    val facetStyle = LocalFacetStyle.current
+    val transitionStyle = facetStyle.transitionStyle
+    val useAnchoredSheet = transitionStyle == AppSettings.TRANSITION_YANDEX ||
+        transitionStyle == AppSettings.TRANSITION_SPOTIFY ||
+        facetStyle.family == ThemeFamily.FLOW
+    val playerSheetState = rememberPlayerSheetState(
+        initialAnchor = if (isPlayerOpen && useAnchoredSheet) {
+            PlayerSheetAnchor.EXPANDED
+        } else {
+            PlayerSheetAnchor.HIDDEN
+        },
+    )
+    var canSheetDragDown by remember { mutableStateOf(true) }
 
     val playerVisibleState = remember { MutableTransitionState(false) }
-    SideEffect { playerVisibleState.targetState = isPlayerOpen }
+    SideEffect { playerVisibleState.targetState = isPlayerOpen && !useAnchoredSheet }
 
     fun openArtist(artist: Artist) {
         navController.navigate(
@@ -257,18 +273,29 @@ fun AppNavGraph(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        val bgProgress = if (useAnchoredSheet) playerSheetState.expandProgress else 0f
+        val bgCorner = (24f * bgProgress).dp
         CompositionLocalProvider(LocalBottomDockHeight provides bottomDockHeight) {
             NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        if (bgProgress > 0.001f) {
+                            val scale = 1f - 0.042f * bgProgress
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = 1f - 0.14f * bgProgress
+                        }
+                    }
+                    .then(if (bgProgress > 0.01f) Modifier.clip(RoundedCornerShape(bgCorner)) else Modifier)
                     .padding(start = if (wideLayout) 80.dp else 0.dp)
                     .hazeSource(glassState),
-                enterTransition = { tabEnterTransition(navItems) },
-                exitTransition = { tabExitTransition(navItems) },
-                popEnterTransition = { tabEnterTransition(navItems) },
-                popExitTransition = { tabExitTransition(navItems) },
+                enterTransition = { tabEnterTransition(navItems, transitionStyle) },
+                exitTransition = { tabExitTransition(navItems, transitionStyle) },
+                popEnterTransition = { screenPopEnterTransition(navItems, transitionStyle) },
+                popExitTransition = { screenPopExitTransition(navItems, transitionStyle) },
             ) {
                 composable(Screen.Home.route) {
                     HomeScreen(
@@ -481,15 +508,25 @@ fun AppNavGraph(
                     ),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            if (bgProgress > 0.001f) {
+                                translationY = navBarHeightPx * bgProgress * 0.9f
+                                alpha = (1f - bgProgress * 1.4f).coerceIn(0f, 1f)
+                            }
+                        }
                         .onSizeChanged { size -> navBarHeightPx = size.height },
                 ) {
                     val animatedScope = this
-                    val coverModifier = with(sharedScope) {
-                        Modifier.sharedElement(
-                            rememberSharedContentState(PlayerCoverSharedKey),
-                            animatedVisibilityScope = animatedScope,
-                            boundsTransform = { _, _ -> Motion.spatialDefault<Rect>() },
-                        )
+                    val coverModifier = if (useAnchoredSheet) {
+                        Modifier
+                    } else {
+                        with(sharedScope) {
+                            Modifier.sharedElement(
+                                rememberSharedContentState(PlayerCoverSharedKey),
+                                animatedVisibilityScope = animatedScope,
+                                boundsTransform = { _, _ -> Motion.spatialDefault<Rect>() },
+                            )
+                        }
                     }
                     CloudBottomShelf(
                         items = navItems,
@@ -522,56 +559,62 @@ fun AppNavGraph(
                     )
                 }
 
-                val playerEnter = if (flowSheet) {
-                    slideInVertically(
-                        animationSpec = spring(stiffness = 1500f, dampingRatio = 0.5f),
-                    ) { it } + fadeIn(tween(120))
-                } else {
-                    fadeIn(
-                        animationSpec = tween(
-                            durationMillis = Motion.EnterMillis,
-                            easing = Motion.EmphasizedDecelerate,
-                        ),
-                    )
-                }
-                val playerExit = if (flowSheet) {
-                    slideOutVertically(animationSpec = tween(220)) { it } + fadeOut(tween(160))
-                } else {
-                    fadeOut(
-                        animationSpec = tween(
-                            durationMillis = Motion.ExitMillis,
-                            easing = Motion.EmphasizedAccelerate,
-                        ),
-                    )
-                }
-                if (flowSheet) {
-                    if (isPlayerOpen) {
-                        ModalBottomSheet(
-                            onDismissRequest = { isPlayerOpen = false },
-                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                            dragHandle = { BottomSheetDefaults.DragHandle() },
-                            containerColor = MaterialTheme.colorScheme.background,
-                            contentColor = MaterialTheme.colorScheme.onBackground,
-                        ) {
-                            PlayerScreen(
-                                onBack = { isPlayerOpen = false },
-                                onFindOnYouTube = { track ->
-                                    playerViewModel.findOnYouTube(track)
-                                    isPlayerOpen = false
-                                    navController.navigate(Screen.Search.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onArtistClick = { track ->
-                                    isPlayerOpen = false
-                                    openArtist(track)
-                                },
-                                viewModel = playerViewModel,
-                                swipeState = playerSwipe,
-                            )
-                        }
+                val playerEnter = fadeIn(
+                    animationSpec = tween(
+                        durationMillis = Motion.EnterMillis,
+                        easing = Motion.EmphasizedDecelerate,
+                    ),
+                )
+                val playerExit = fadeOut(
+                    animationSpec = tween(
+                        durationMillis = Motion.ExitMillis,
+                        easing = Motion.EmphasizedAccelerate,
+                    ),
+                )
+                if (useAnchoredSheet) {
+                    AnchoredPlayerSheetHost(
+                        sheetState = playerSheetState,
+                        transitionStyle = transitionStyle,
+                        isOpen = isPlayerOpen,
+                        onDismissed = { isPlayerOpen = false },
+                        canDragDown = { canSheetDragDown },
+                    ) {
+                        PlayerScreen(
+                            onBack = {
+                                playerSheetState.animateTo(
+                                    anchor = PlayerSheetAnchor.HIDDEN,
+                                    transitionStyle = transitionStyle,
+                                    onDone = { isPlayerOpen = false },
+                                )
+                            },
+                            onFindOnYouTube = { track ->
+                                playerViewModel.findOnYouTube(track)
+                                playerSheetState.animateTo(
+                                    anchor = PlayerSheetAnchor.HIDDEN,
+                                    transitionStyle = transitionStyle,
+                                    onDone = { isPlayerOpen = false },
+                                )
+                                navController.navigate(Screen.Search.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            onArtistClick = { track ->
+                                playerSheetState.animateTo(
+                                    anchor = PlayerSheetAnchor.HIDDEN,
+                                    transitionStyle = transitionStyle,
+                                    onDone = { isPlayerOpen = false },
+                                )
+                                openArtist(track)
+                            },
+                            viewModel = playerViewModel,
+                            swipeState = playerSwipe,
+                            swipeEnabled = false,
+                            sheetMode = true,
+                            sheetExpandProgress = { playerSheetState.expandProgress },
+                            onDragDownAllowedChange = { canSheetDragDown = it },
+                        )
                     }
                 } else {
                 AnimatedVisibility(
@@ -631,7 +674,40 @@ fun AppNavGraph(
         }
     }
 
-    PredictiveBackHandler(enabled = isPlayerOpen && !flowSheet) { progressFlow ->
+    PredictiveBackHandler(enabled = isPlayerOpen && useAnchoredSheet) { progressFlow ->
+        playerSheetState.beginDrag()
+        var lastProgress = 0f
+        try {
+            progressFlow.collect { event ->
+                lastProgress = event.progress
+                playerSheetState.dragToFraction(event.progress * 0.72f)
+            }
+            if (lastProgress > 0.25f) {
+                playerSheetState.animateTo(
+                    anchor = PlayerSheetAnchor.HIDDEN,
+                    transitionStyle = transitionStyle,
+                    fromGesture = true,
+                    onDone = { isPlayerOpen = false },
+                )
+            } else {
+                playerSheetState.animateTo(
+                    anchor = PlayerSheetAnchor.EXPANDED,
+                    transitionStyle = transitionStyle,
+                    fromGesture = true,
+                )
+            }
+        } finally {
+            if (playerSheetState.isDragging) {
+                playerSheetState.animateTo(
+                    anchor = PlayerSheetAnchor.EXPANDED,
+                    transitionStyle = transitionStyle,
+                    fromGesture = true,
+                )
+            }
+        }
+    }
+
+    PredictiveBackHandler(enabled = isPlayerOpen && !useAnchoredSheet) { progressFlow ->
         playerSwipe.beginDrag()
         try {
             progressFlow.collect { event ->
@@ -674,8 +750,25 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabDirection(
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabEnterTransition(
     items: List<BottomNavItem>,
+    transitionStyle: String,
 ): EnterTransition {
     val direction = tabDirection(items)
+    val isSpotify = transitionStyle == AppSettings.TRANSITION_SPOTIFY
+    val isYandex = transitionStyle == AppSettings.TRANSITION_YANDEX
+    if (isSpotify || isYandex) {
+        val easing = if (isSpotify) SpotifyInHardEasing else YandexSheetEasing
+        val pushMs = if (isSpotify) 380 else 300
+        if (direction == 0) {
+            return slideInHorizontally(
+                initialOffsetX = { width -> width },
+                animationSpec = tween(durationMillis = pushMs, easing = easing),
+            ) + fadeIn(animationSpec = tween(durationMillis = pushMs / 2))
+        }
+        return slideInHorizontally(
+            initialOffsetX = { width -> direction * width / 8 },
+            animationSpec = tween(durationMillis = 240, easing = easing),
+        ) + fadeIn(animationSpec = tween(durationMillis = 200))
+    }
     if (direction == 0) {
         return fadeIn(animationSpec = Motion.effectsDefault()) + scaleIn(
             initialScale = 0.95f,
@@ -695,8 +788,28 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabEnterTransition
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabExitTransition(
     items: List<BottomNavItem>,
+    transitionStyle: String,
 ): ExitTransition {
     val direction = tabDirection(items)
+    val isSpotify = transitionStyle == AppSettings.TRANSITION_SPOTIFY
+    val isYandex = transitionStyle == AppSettings.TRANSITION_YANDEX
+    if (isSpotify || isYandex) {
+        val easing = if (isSpotify) SpotifyInHardEasing else YandexSheetEasing
+        val pushMs = if (isSpotify) 380 else 300
+        if (direction == 0) {
+            return slideOutHorizontally(
+                targetOffsetX = { width -> -width / 5 },
+                animationSpec = tween(durationMillis = pushMs, easing = easing),
+            ) + scaleOut(
+                targetScale = 0.97f,
+                animationSpec = tween(durationMillis = pushMs, easing = easing),
+            ) + fadeOut(animationSpec = tween(durationMillis = pushMs))
+        }
+        return slideOutHorizontally(
+            targetOffsetX = { width -> -direction * width / 8 },
+            animationSpec = tween(durationMillis = 240, easing = easing),
+        ) + fadeOut(animationSpec = tween(durationMillis = 160))
+    }
     if (direction == 0) {
         return fadeOut(animationSpec = Motion.effectsFast()) + scaleOut(
             targetScale = 0.98f,
@@ -712,4 +825,43 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabExitTransition(
     ) + fadeOut(
         animationSpec = Motion.effectsDefault(),
     )
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenPopEnterTransition(
+    items: List<BottomNavItem>,
+    transitionStyle: String,
+): EnterTransition {
+    val direction = tabDirection(items)
+    val isSpotify = transitionStyle == AppSettings.TRANSITION_SPOTIFY
+    val isYandex = transitionStyle == AppSettings.TRANSITION_YANDEX
+    if ((isSpotify || isYandex) && direction == 0) {
+        val easing = if (isSpotify) SpotifyInHardEasing else YandexSheetEasing
+        val popMs = if (isSpotify) 340 else 280
+        return slideInHorizontally(
+            initialOffsetX = { width -> -width / 5 },
+            animationSpec = tween(durationMillis = popMs, easing = easing),
+        ) + scaleIn(
+            initialScale = 0.97f,
+            animationSpec = tween(durationMillis = popMs, easing = easing),
+        ) + fadeIn(animationSpec = tween(durationMillis = popMs))
+    }
+    return tabEnterTransition(items, transitionStyle)
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenPopExitTransition(
+    items: List<BottomNavItem>,
+    transitionStyle: String,
+): ExitTransition {
+    val direction = tabDirection(items)
+    val isSpotify = transitionStyle == AppSettings.TRANSITION_SPOTIFY
+    val isYandex = transitionStyle == AppSettings.TRANSITION_YANDEX
+    if ((isSpotify || isYandex) && direction == 0) {
+        val easing = if (isSpotify) SpotifyInHardEasing else YandexSheetEasing
+        val popMs = if (isSpotify) 340 else 280
+        return slideOutHorizontally(
+            targetOffsetX = { width -> width },
+            animationSpec = tween(durationMillis = popMs, easing = easing),
+        ) + fadeOut(animationSpec = tween(durationMillis = popMs))
+    }
+    return tabExitTransition(items, transitionStyle)
 }
