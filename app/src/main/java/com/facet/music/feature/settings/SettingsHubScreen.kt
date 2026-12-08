@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -55,6 +56,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -496,25 +498,84 @@ fun PlaybackSettingsScreen(
             )
         }
         item {
+            SwitchSetting(
+                title = stringResource(R.string.queue_autoplay_title),
+                hint = stringResource(R.string.queue_autoplay_subtitle),
+                checked = settings.autoplayEnabled,
+                onCheckedChange = viewModel::setAutoplayEnabled,
+            )
+        }
+        item {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                Text(stringResource(R.string.studio_fade), style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
+                val crossfadeSeconds = (settings.fadeMs / 1000f).coerceIn(0f, 12f)
+                val roundedSec = kotlin.math.round(crossfadeSeconds).toInt()
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    listOf(
-                        0 to R.string.studio_fade_off,
-                        1500 to R.string.studio_fade_short,
-                        3000 to R.string.studio_fade_medium,
-                        6000 to R.string.studio_fade_long,
-                    ).forEach { (ms, labelRes) ->
-                        FilterChip(
-                            selected = settings.fadeMs == ms,
-                            onClick = { viewModel.setFadeMs(ms) },
-                            label = { Text(stringResource(labelRes)) },
+                    Text(
+                        text = stringResource(R.string.studio_fade),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(percent = 50),
+                        color = if (roundedSec > 0) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                    ) {
+                        Text(
+                            text = if (roundedSec == 0) {
+                                stringResource(R.string.studio_fade_off)
+                            } else {
+                                stringResource(R.string.settings_crossfade_seconds, roundedSec)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (roundedSec > 0) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         )
                     }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.settings_crossfade_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Slider(
+                    value = roundedSec.toFloat(),
+                    onValueChange = { value ->
+                        viewModel.setFadeMs(kotlin.math.round(value).toInt() * 1_000)
+                    },
+                    valueRange = 0f..12f,
+                    steps = 11,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.studio_fade_off),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_crossfade_seconds, 6),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_crossfade_seconds, 12),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(stringResource(R.string.studio_buffer), style = MaterialTheme.typography.titleMedium)

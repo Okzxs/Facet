@@ -8,6 +8,7 @@ import com.facet.music.data.local.entity.toTrack
 import com.facet.music.data.model.Source
 import com.facet.music.data.model.Track
 import com.facet.music.data.repository.SoundCloudChartsRepository
+import com.facet.music.data.source.external.GlobalChartsClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -24,13 +25,14 @@ import javax.inject.Singleton
 class SoundCloudChartsRepositoryImpl @Inject constructor(
     private val chartCacheDao: ChartCacheDao,
     private val newPipeDownloader: NewPipeDownloader,
+    private val globalChartsClient: GlobalChartsClient,
 ) : SoundCloudChartsRepository {
 
-    private val tag = "SCChartsRepo"
+    private val tag = "ChartsRepo"
 
     companion object {
         const val CHART_NEW_AND_HOT = "NEW_AND_HOT"
-        const val CHART_TOP_50 = "TOP_50"
+        const val CHART_TOP_50 = "TOP_50_GLOBAL"
 
         private const val URL_NEW_AND_HOT = "https://soundcloud.com/charts/new?country=BY"
         private const val URL_TOP_50 = "https://soundcloud.com/charts/top?country=BY"
@@ -52,6 +54,7 @@ class SoundCloudChartsRepositoryImpl @Inject constructor(
         fetchChartWithCache(
             chartType = CHART_NEW_AND_HOT,
             url = URL_NEW_AND_HOT,
+            preferGlobal = false,
             forceRefresh = forceRefresh,
         )
 
@@ -59,12 +62,14 @@ class SoundCloudChartsRepositoryImpl @Inject constructor(
         fetchChartWithCache(
             chartType = CHART_TOP_50,
             url = URL_TOP_50,
+            preferGlobal = true,
             forceRefresh = forceRefresh,
         )
 
     private suspend fun fetchChartWithCache(
         chartType: String,
         url: String,
+        preferGlobal: Boolean,
         forceRefresh: Boolean,
     ): Result<List<Track>> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -74,8 +79,22 @@ class SoundCloudChartsRepositoryImpl @Inject constructor(
         if (isCacheValid && !forceRefresh) {
             val cachedTracks = chartCacheDao.getTracksByChartSync(chartType).map { it.toTrack() }
             if (cachedTracks.isNotEmpty()) {
-                Log.d(tag, "[$chartType] Загружено из Room кэша: ${cachedTracks.size} треков (возраст ${(now - lastCached!!) / 1000} сек)")
                 return@withContext Result.success(cachedTracks)
+            }
+        }
+
+        if (preferGlobal) {
+            val globalTracks = globalChartsClient.fetchTopCharts(limit = 25).getOrNull().orEmpty()
+            if (globalTracks.isNotEmpty()) {
+                val entities = globalTracks.mapIndexed { index, track ->
+                    track.toChartEntity(
+                        chartType = chartType,
+                        position = index,
+                        cachedAt = now,
+                    )
+                }
+                chartCacheDao.replaceChart(chartType, entities)
+                return@withContext Result.success(globalTracks)
             }
         }
 
@@ -84,8 +103,6 @@ class SoundCloudChartsRepositoryImpl @Inject constructor(
             val kioskInfo = newPipeDownloader.withCancellation {
                 KioskInfo.getInfo(service, url)
             }
-            Log.d(tag, "[$chartType] Загружено из сети NewPipe: ${kioskInfo.relatedItems.size} элементов")
-
             val tracks = filterJunk(
                 kioskInfo.relatedItems.filterIsInstance<StreamInfoItem>(),
             ).map { it.toDomain() }
@@ -99,16 +116,14 @@ class SoundCloudChartsRepositoryImpl @Inject constructor(
                     )
                 }
                 chartCacheDao.replaceChart(chartType, entities)
-                Log.d(tag, "[$chartType] Кэш Room обновлен: ${entities.size} треков")
             }
 
             tracks
         }.recoverCatching { error ->
             if (error is CancellationException) throw error
-            Log.w(tag, "[$chartType] Ошибка сетевого запроса к NewPipe: ${error.message}")
+            Log.w(tag, "[$chartType] Fallback to stale Room cache: ${error.message}")
             val staleCache = chartCacheDao.getTracksByChartSync(chartType).map { it.toTrack() }
             if (staleCache.isNotEmpty()) {
-                Log.d(tag, "[$chartType] Фолбэк на устаревший кэш Room: ${staleCache.size} треков")
                 staleCache
             } else {
                 throw error
@@ -120,10 +135,6 @@ class SoundCloudChartsRepositoryImpl @Inject constructor(
         val filtered = items.filter { item ->
             val tooShort = item.duration in 1..29
             !tooShort
-        }
-        val removed = items.size - filtered.size
-        if (removed > 0) {
-            Log.d(tag, "Отфильтровано $removed мусорных треков (короткие / без прослушиваний)")
         }
         return filtered.ifEmpty { items }
     }

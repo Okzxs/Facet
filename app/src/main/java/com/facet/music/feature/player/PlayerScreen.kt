@@ -1207,11 +1207,14 @@ fun PlayerScreen(
             currentIndex = playerState.currentIndex,
             isShuffle = playerState.isShuffle,
             repeatMode = playerState.repeatMode,
+            autoplayEnabled = playerState.autoplayEnabled,
+            autoplayTrackIds = playerState.autoplayTrackIds,
             queueOrigin = playerState.queueOrigin,
             onTrackClick = { index -> viewModel.playQueueTrack(index) },
             onRemoveTrack = { index -> viewModel.removeQueueTrack(index) },
             onToggleShuffle = { viewModel.toggleShuffle() },
             onToggleRepeat = { viewModel.toggleRepeat() },
+            onToggleAutoplay = { viewModel.toggleAutoplay() },
             onDismiss = { showQueueSheet = false },
         )
     }

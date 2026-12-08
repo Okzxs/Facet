@@ -15,14 +15,17 @@ import com.facet.music.core.service.ServiceHealth
 import com.facet.music.core.service.ServiceStatusManager
 import com.facet.music.core.service.ServiceType
 import com.facet.music.core.source.PlayableSourceRegistry
+import com.facet.music.core.text.MusicNormalizer
 import com.facet.music.data.model.Artist
 import com.facet.music.data.model.CanonicalTrack
 import com.facet.music.data.model.Source
 import com.facet.music.data.model.Track
 import com.facet.music.data.model.TrackPage
+import com.facet.music.data.repository.ArtistRepository
 import com.facet.music.data.repository.CanonicalTrackRepository
 import com.facet.music.data.model.toTrack
 import com.facet.music.data.repository.DownloadRepository
+import com.facet.music.data.repository.LastFmRepository
 import com.facet.music.data.repository.LikedTracksRepository
 import com.facet.music.data.repository.PlayHistoryRepository
 import com.facet.music.data.repository.SettingsRepository
@@ -53,6 +56,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import javax.inject.Inject
 
+data class SearchArtistRecommendation(
+    val name: String,
+    val seedArtist: String? = null,
+    val avatarUrl: String? = null,
+    val artistUrl: String? = null,
+    val source: Source? = null,
+)
+
 data class SearchUiState(
     val query: String = "",
     val results: List<Track> = emptyList(),
@@ -71,6 +82,7 @@ data class SearchUiState(
     val sourcesTrack: CanonicalTrack? = null,
     val sourcesLoading: Boolean = false,
     val localResults: List<Track> = emptyList(),
+    val recommendedArtists: List<SearchArtistRecommendation> = emptyList(),
 )
 
 private data class SearchRequest(
@@ -110,6 +122,8 @@ class SearchViewModel @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val likedTracksRepository: LikedTracksRepository,
     private val playHistoryRepository: PlayHistoryRepository,
+    private val lastFmRepository: LastFmRepository,
+    private val artistRepository: ArtistRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -153,6 +167,8 @@ class SearchViewModel @Inject constructor(
     private var suggestionJob: Job? = null
     private var variantsJob: Job? = null
     private var sourcesJob: Job? = null
+    private var recommendationsJob: Job? = null
+    private var lastRecommendationKey: String? = null
 
     private var directRequest: SearchRequest? = null
     private var currentRequest: SearchRequest? = null
@@ -166,6 +182,7 @@ class SearchViewModel @Inject constructor(
                 _uiState.update { state ->
                     state.copy(localResults = LocalSearch.match(catalog, state.query))
                 }
+                refreshIdleRecommendations(catalog)
             }
         }
 
@@ -327,6 +344,112 @@ class SearchViewModel @Inject constructor(
 
     fun onSuggestionSelected(query: String) {
         startImmediate(query)
+    }
+
+    fun onRecommendationClick(recommendation: SearchArtistRecommendation) {
+        startImmediate(recommendation.name)
+    }
+
+    private fun refreshIdleRecommendations(catalog: List<Track>) {
+        val grouped = catalog
+            .filter { track ->
+                val clean = track.artist.trim()
+                clean.length >= 2 &&
+                    !clean.equals("unknown", ignoreCase = true) &&
+                    !clean.equals("неизвестный исполнитель", ignoreCase = true)
+            }
+            .groupBy { MusicNormalizer.normalizeArtist(it.artist) }
+            .filterKeys { it.isNotBlank() }
+            .entries
+            .sortedByDescending { it.value.size }
+
+        val topSeeds = grouped.take(4).map { (_, tracks) ->
+            val rep = tracks.first()
+            SearchArtistRecommendation(
+                name = rep.artist.trim(),
+                seedArtist = null,
+                avatarUrl = tracks.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl,
+                artistUrl = tracks.firstOrNull { !it.artistUrl.isNullOrBlank() }?.artistUrl,
+                source = rep.source,
+            )
+        }
+        val key = topSeeds.joinToString("|") { MusicNormalizer.normalizeArtist(it.name) }
+        if (key == lastRecommendationKey && _uiState.value.recommendedArtists.isNotEmpty()) return
+        lastRecommendationKey = key
+
+        if (topSeeds.isNotEmpty() && _uiState.value.recommendedArtists.isEmpty()) {
+            _uiState.update { it.copy(recommendedArtists = topSeeds) }
+        }
+
+        recommendationsJob?.cancel()
+        recommendationsJob = viewModelScope.launch {
+            val seen = mutableSetOf<String>()
+            val discovered = mutableListOf<SearchArtistRecommendation>()
+
+            if (topSeeds.isNotEmpty()) {
+                val seedCandidates = topSeeds.take(3).map { seed ->
+                    async {
+                        val similar = withTimeoutOrNull(3_500L) {
+                            lastFmRepository.getSimilarArtists(seed.name, limit = 5).getOrNull()
+                        }.orEmpty()
+                        seed.name to similar
+                    }
+                }.awaitAll()
+
+                seedCandidates.forEach { (seedName, similars) ->
+                    similars.forEach { similarName ->
+                        val clean = similarName.trim()
+                        val norm = MusicNormalizer.normalizeArtist(clean)
+                        if (clean.length >= 2 && norm.isNotBlank() && seen.add(norm)) {
+                            discovered += SearchArtistRecommendation(
+                                name = clean,
+                                seedArtist = seedName,
+                            )
+                        }
+                    }
+                }
+                topSeeds.forEach { seed ->
+                    val norm = MusicNormalizer.normalizeArtist(seed.name)
+                    if (seen.add(norm)) {
+                        discovered += seed
+                    }
+                }
+            } else {
+                val top = withTimeoutOrNull(3_500L) {
+                    lastFmRepository.getTopArtists(limit = 8).getOrNull()
+                }.orEmpty()
+                top.forEach { name ->
+                    val clean = name.trim()
+                    val norm = MusicNormalizer.normalizeArtist(clean)
+                    if (clean.length >= 2 && norm.isNotBlank() && seen.add(norm)) {
+                        discovered += SearchArtistRecommendation(name = clean)
+                    }
+                }
+            }
+
+            val shortlist = discovered.take(8)
+            if (shortlist.isEmpty()) return@launch
+            _uiState.update { it.copy(recommendedArtists = shortlist) }
+
+            val enriched = shortlist.map { rec ->
+                async {
+                    val resolved = withTimeoutOrNull(3_500L) {
+                        artistRepository.resolveByName(rec.name).getOrNull()
+                    }
+                    if (resolved != null) {
+                        rec.copy(
+                            avatarUrl = resolved.avatarUrl?.takeIf { it.isNotBlank() } ?: rec.avatarUrl,
+                            artistUrl = resolved.url.takeIf { it.isNotBlank() } ?: rec.artistUrl,
+                            source = resolved.source,
+                        )
+                    } else {
+                        rec
+                    }
+                }
+            }.awaitAll()
+
+            _uiState.update { it.copy(recommendedArtists = enriched) }
+        }
     }
 
     private fun startImmediate(query: String) {

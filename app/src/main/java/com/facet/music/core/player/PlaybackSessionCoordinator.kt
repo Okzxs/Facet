@@ -42,6 +42,9 @@ class PlaybackSessionCoordinator @Inject constructor(
 
     private var tickerJob: Job? = null
     private var waveRefillJob: Job? = null
+    private var autoplayRefillJob: Job? = null
+    private var lastAutoplaySeedId: String? = null
+    private var lastAutoplayAttemptAt: Long = 0L
 
     internal var currentTrack: Track? = null
     internal var currentOrigin: QueueOrigin = QueueOrigin.MAIN
@@ -127,6 +130,7 @@ class PlaybackSessionCoordinator @Inject constructor(
 
         if (playingNow) {
             maybeRefillWave(state)
+            maybeRefillAutoplay(state)
             if (now - lastSavedAt >= SAVE_INTERVAL_MS) saveQueue()
         } else if (wasPlaying) {
             saveQueue()
@@ -208,6 +212,40 @@ class PlaybackSessionCoordinator @Inject constructor(
         }
     }
 
+    private fun maybeRefillAutoplay(state: PlayerState) {
+        if (state.queueOrigin != QueueOrigin.MAIN) return
+        if (!state.autoplayEnabled) return
+        if (state.repeatMode != RepeatMode.OFF) return
+        val current = state.currentTrack ?: return
+        if (state.queue.isEmpty()) return
+        val remaining = state.queue.lastIndex - state.currentIndex
+        if (remaining > AUTOPLAY_REFILL_THRESHOLD) return
+        if (!connectivityObserver.isOnline.value) return
+        if (autoplayRefillJob?.isActive == true) return
+        val seed = state.queue.lastOrNull() ?: current
+        val now = elapsedMs()
+        if (seed.id == lastAutoplaySeedId && now - lastAutoplayAttemptAt < AUTOPLAY_COOLDOWN_MS) return
+        lastAutoplaySeedId = seed.id
+        lastAutoplayAttemptAt = now
+        val excludeIds = state.queue.mapTo(hashSetOf()) { it.id }
+        autoplayRefillJob = scope.launch {
+            val suggestions = runCatching {
+                waveRepository.suggestAutoplay(
+                    seed = seed,
+                    excludeIds = excludeIds,
+                    size = AUTOPLAY_BATCH_SIZE,
+                ).getOrNull().orEmpty()
+            }.getOrDefault(emptyList())
+            val latest = playerController.state.value
+            if (suggestions.isNotEmpty() &&
+                latest.autoplayEnabled &&
+                latest.queueOrigin == QueueOrigin.MAIN
+            ) {
+                playerController.appendAutoplayTracks(suggestions)
+            }
+        }
+    }
+
     private suspend fun saveQueue() {
         val state = playerController.state.value
         if (state.queue.isEmpty()) return
@@ -230,6 +268,9 @@ class PlaybackSessionCoordinator @Inject constructor(
         const val WAVE_REFILL_THRESHOLD = 5
         const val WAVE_REFILL_BATCH = 10
         val WAVE_REFILL_RETRY_DELAYS = longArrayOf(2_000L, 5_000L, 15_000L)
+        const val AUTOPLAY_REFILL_THRESHOLD = 2
+        const val AUTOPLAY_BATCH_SIZE = 6
+        const val AUTOPLAY_COOLDOWN_MS = 20_000L
         const val SAVE_INTERVAL_MS = 10_000L
     }
 }

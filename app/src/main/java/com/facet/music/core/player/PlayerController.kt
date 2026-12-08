@@ -117,6 +117,11 @@ class PlayerController @Inject constructor(
         scope.launch {
             connection.player.collect { attachPlayer(it) }
         }
+        scope.launch {
+            settingsRepository.settings.collect { settings ->
+                _state.update { it.copy(autoplayEnabled = settings.autoplayEnabled) }
+            }
+        }
         scope.launch { connection.connect() }
         restoreQueueFromDb()
     }
@@ -229,6 +234,7 @@ class PlayerController @Inject constructor(
                 currentIndex = effectiveIndex,
                 currentTrack = effectiveQueue[effectiveIndex],
                 queueOrigin = origin,
+                autoplayTrackIds = emptySet(),
                 isBuffering = true,
                 isLoading = true,
                 error = null,
@@ -295,7 +301,11 @@ class PlayerController @Inject constructor(
             else -> insertion.queue
         }
         _state.update {
-            it.copy(queue = insertion.queue, currentIndex = insertion.currentIndex)
+            it.copy(
+                queue = insertion.queue,
+                currentIndex = insertion.currentIndex,
+                autoplayTrackIds = it.autoplayTrackIds - track.id,
+            )
         }
         scope.launch {
             val player = awaitPlayer() ?: return@launch
@@ -478,6 +488,56 @@ class PlayerController @Inject constructor(
         }
     }
 
+    fun appendAutoplayTracks(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val knownIds = _state.value.queue.mapTo(mutableSetOf()) { it.id }
+        val additions = tracks.filter { it.id.isNotBlank() && knownIds.add(it.id) }
+        if (additions.isEmpty()) return
+        val addedIds = additions.mapTo(mutableSetOf()) { it.id }
+        _state.update { it.copy(autoplayTrackIds = it.autoplayTrackIds + addedIds) }
+        appendToQueue(additions)
+    }
+
+    fun toggleAutoplay() {
+        val next = !_state.value.autoplayEnabled
+        _state.update { it.copy(autoplayEnabled = next) }
+        scope.launch {
+            runCatching { settingsRepository.setAutoplayEnabled(next) }
+        }
+        if (!next) {
+            clearUpcomingAutoplay()
+        }
+    }
+
+    private fun clearUpcomingAutoplay() {
+        val state = _state.value
+        val autoplayIds = state.autoplayTrackIds
+        if (autoplayIds.isEmpty()) return
+        val current = state.currentIndex.coerceAtLeast(0)
+        val removedIndices = state.queue.indices.filter { idx ->
+            idx > current && state.queue[idx].id in autoplayIds
+        }
+        if (removedIndices.isEmpty()) {
+            _state.update { it.copy(autoplayTrackIds = emptySet()) }
+            return
+        }
+        val removedIds = removedIndices.mapTo(hashSetOf()) { state.queue[it].id }
+        originalQueue = originalQueue.filterNot { it.id in removedIds }
+        val newQueue = state.queue.filterIndexed { idx, _ -> idx !in removedIndices }
+        _state.update {
+            it.copy(
+                queue = newQueue,
+                autoplayTrackIds = it.autoplayTrackIds - removedIds,
+            )
+        }
+        scope.launch {
+            val player = awaitPlayer() ?: return@launch
+            removedIndices.asReversed().forEach { idx ->
+                if (idx < player.mediaItemCount) player.removeMediaItem(idx)
+            }
+        }
+    }
+
     fun toggleRepeat() {
         val nextMode = when (_state.value.repeatMode) {
             RepeatMode.OFF -> RepeatMode.ALL
@@ -498,9 +558,17 @@ class PlayerController @Inject constructor(
         val newQueue = currentQueue.filterIndexed { i, _ -> i != index }
         _state.update {
             if (newQueue.isEmpty()) {
-                it.copy(queue = emptyList(), currentIndex = -1, currentTrack = null)
+                it.copy(
+                    queue = emptyList(),
+                    currentIndex = -1,
+                    currentTrack = null,
+                    autoplayTrackIds = emptySet(),
+                )
             } else {
-                it.copy(queue = newQueue)
+                it.copy(
+                    queue = newQueue,
+                    autoplayTrackIds = it.autoplayTrackIds - removed.id,
+                )
             }
         }
         scope.launch {
@@ -711,6 +779,7 @@ class PlayerController @Inject constructor(
                 currentIndex = -1,
                 error = null,
                 queueOrigin = QueueOrigin.MAIN,
+                autoplayTrackIds = emptySet(),
             )
         }
     }
@@ -920,6 +989,8 @@ data class PlayerState(
     val currentIndex: Int = -1,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val isShuffle: Boolean = false,
+    val autoplayEnabled: Boolean = true,
+    val autoplayTrackIds: Set<String> = emptySet(),
     val queueOrigin: QueueOrigin = QueueOrigin.MAIN,
     val error: UiError? = null,
     val sourceSubstitution: SourceSubstitution? = null,

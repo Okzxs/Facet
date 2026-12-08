@@ -860,4 +860,13 @@
     <string name="wave_vibe_night">Ночь</string>
     <string name="wave_vibe_energy">Энергия</string>
     <string name="wave_vibe_chill">Чилл</string>
+    <string name="search_try_for_you">Подобрано для вас</string>
+    <string name="search_try_prefix">Попробуйте</string>
+    <string name="search_similar_to">Похоже на %1$s</string>
+    <string name="settings_crossfade_seconds">%1$d с</string>
+    <string name="settings_crossfade_hint">Плавно сводит конец текущего трека с началом следующего</string>
+    <string name="queue_autoplay_cd">Автовоспроизведение</string>
+    <string name="queue_autoplay_title">Автовоспроизведение</string>
+    <string name="queue_autoplay_subtitle">Похожая музыка, выбранная для воспроизведения следующей</string>
+    <string name="queue_autoplay_pending">Похожие треки подберутся автоматически ближе к концу очереди</string>
 </resources>

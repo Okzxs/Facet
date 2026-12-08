@@ -31,9 +31,29 @@ class PlaybackAudioConfigTest {
     }
 
     @Test
-    fun `fade options are sanitized`() {
-        assertEquals(0, PlaybackAudioConfig.sanitizeFade(1_234))
+    fun `fade duration sanitizes continuously up to 12 seconds`() {
+        assertEquals(0, PlaybackAudioConfig.sanitizeFade(-500))
+        assertEquals(0, PlaybackAudioConfig.sanitizeFade(0))
+        assertEquals(1_000, PlaybackAudioConfig.sanitizeFade(1_234))
         assertEquals(3_000, PlaybackAudioConfig.sanitizeFade(3_000))
+        assertEquals(9_000, PlaybackAudioConfig.sanitizeFade(9_000))
+        assertEquals(12_000, PlaybackAudioConfig.sanitizeFade(20_000))
+    }
+
+    @Test
+    fun `equal power crossfade gains hold smooth energy without clipping`() {
+        val start = PlaybackAudioConfig.equalPowerGains(0f)
+        assertEquals(1f, start.outgoing, 0.001f)
+        assertEquals(0f, start.incoming, 0.001f)
+
+        val mid = PlaybackAudioConfig.equalPowerGains(0.5f)
+        assertEquals(mid.outgoing, mid.incoming, 0.001f)
+        assertTrue(mid.outgoing in 0.55f..0.65f)
+        assertTrue(mid.outgoing + mid.incoming <= 1.25f)
+
+        val end = PlaybackAudioConfig.equalPowerGains(1f)
+        assertEquals(0f, end.outgoing, 0.001f)
+        assertEquals(1f, end.incoming, 0.001f)
     }
 
     @Test

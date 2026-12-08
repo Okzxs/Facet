@@ -72,17 +72,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -143,6 +142,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.facet.music.R
 import com.facet.music.core.ui.components.DockAwareSnackbarHost
 import com.facet.music.core.service.ServiceHealth
@@ -329,6 +330,8 @@ fun SearchScreen(
                     SearchContentState.Idle -> IdleState(
                         query = state.query,
                         serviceName = sourceName,
+                        recommendedArtists = state.recommendedArtists,
+                        onRecommendationClick = viewModel::onRecommendationClick,
                         onGenreSelect = viewModel::onQueryChange,
                     )
                     SearchContentState.Loading -> SearchSkeletonList()
@@ -980,7 +983,7 @@ private val browseGenreCards = listOf(
     BrowseGenreCard("Rock", "Rock", Color(0xFFB33F62), Icons.Rounded.Album),
     BrowseGenreCard("Chill", "Chill", Color(0xFF2E8B7A), Icons.Rounded.AutoAwesome),
     BrowseGenreCard("Pop", "Pop", Color(0xFF9E4784), Icons.Rounded.LibraryMusic),
-    BrowseGenreCard("R&B", "R&B", Color(0xFF6B4E9B), Icons.Rounded.QueueMusic),
+    BrowseGenreCard("R&B", "R&B", Color(0xFF6B4E9B), Icons.AutoMirrored.Rounded.QueueMusic),
     BrowseGenreCard("Lo-Fi", "Lo-Fi beats", Color(0xFF3E6B89), Icons.Rounded.Cloud),
     BrowseGenreCard("Indie", "Indie", Color(0xFF7B6B3B), Icons.Rounded.SmartDisplay),
 )
@@ -989,6 +992,8 @@ private val browseGenreCards = listOf(
 private fun IdleState(
     query: String,
     serviceName: String,
+    recommendedArtists: List<SearchArtistRecommendation>,
+    onRecommendationClick: (SearchArtistRecommendation) -> Unit,
     onGenreSelect: (String) -> Unit,
 ) {
     if (query.isNotEmpty()) {
@@ -1009,6 +1014,7 @@ private fun IdleState(
         return
     }
     val dark = isSystemInDarkTheme()
+    val context = LocalContext.current
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize(),
@@ -1021,66 +1027,169 @@ private fun IdleState(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "browse_title", span = { GridItemSpan(2) }) {
-            Text(
-                text = stringResource(R.string.search_try),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(bottom = 2.dp),
-            )
-        }
-        items(browseGenreCards.size, key = { browseGenreCards[it].label }) { index ->
-            val card = browseGenreCards[index]
-            val interaction = remember { MutableInteractionSource() }
-            val startColor = card.accent.copy(alpha = if (dark) 0.56f else 0.24f)
-            val endColor = card.accent.copy(alpha = if (dark) 0.22f else 0.10f)
-            val textColor = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
-            Surface(
-                onClick = { onGenreSelect(card.query) },
-                interactionSource = interaction,
-                shape = RoundedCornerShape(20.dp),
-                color = Color.Transparent,
-                border = BorderStroke(0.5.dp, card.accent.copy(alpha = if (dark) 0.42f else 0.24f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(88.dp)
-                    .cloudPress(interaction),
-            ) {
-                Box(
+        if (recommendedArtists.isNotEmpty()) {
+            item(key = "rec_title", span = { GridItemSpan(2) }) {
+                Text(
+                    text = stringResource(R.string.search_try_for_you),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+            items(recommendedArtists.size, key = { "rec_${recommendedArtists[it].name}" }) { index ->
+                val rec = recommendedArtists[index]
+                val tint = browseGenreCards[index % browseGenreCards.size].accent
+                val interaction = remember { MutableInteractionSource() }
+                val cardBg = MaterialTheme.colorScheme.surfaceContainerHigh
+                val accentOverlay = tint.copy(alpha = if (dark) 0.24f else 0.14f)
+                Surface(
+                    onClick = { onRecommendationClick(rec) },
+                    interactionSource = interaction,
+                    shape = RoundedCornerShape(22.dp),
+                    color = cardBg,
+                    border = BorderStroke(
+                        0.5.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (dark) 0.35f else 0.28f),
+                    ),
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(Brush.linearGradient(listOf(startColor, endColor)))
-                        .clipToBounds(),
+                        .fillMaxWidth()
+                        .height(92.dp)
+                        .cloudPress(interaction),
                 ) {
-                    Text(
-                        text = card.label,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = 14.dp, top = 14.dp, end = 48.dp),
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = card.accent.copy(alpha = if (dark) 0.55f else 0.26f),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(54.dp)
-                            .graphicsLayer {
-                                translationX = 14f
-                                translationY = 14f
-                                rotationZ = 20f
-                            },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = card.icon,
-                                contentDescription = null,
-                                tint = if (dark) Color.White.copy(alpha = 0.92f) else card.accent,
-                                modifier = Modifier.size(26.dp),
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(accentOverlay, Color.Transparent),
+                                ),
                             )
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(tint.copy(alpha = if (dark) 0.35f else 0.22f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (!rec.avatarUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(rec.avatarUrl)
+                                            .crossfade(200)
+                                            .build(),
+                                        contentDescription = rec.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Text(
+                                        text = rec.name.firstOrNull()?.uppercaseChar()?.toString().orEmpty(),
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.search_try_prefix),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = rec.name,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                rec.seedArtist?.let { seed ->
+                                    Text(
+                                        text = stringResource(R.string.search_similar_to, seed),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            item(key = "browse_title", span = { GridItemSpan(2) }) {
+                Text(
+                    text = stringResource(R.string.search_try),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+            items(browseGenreCards.size, key = { browseGenreCards[it].label }) { index ->
+                val card = browseGenreCards[index]
+                val interaction = remember { MutableInteractionSource() }
+                val startColor = card.accent.copy(alpha = if (dark) 0.56f else 0.24f)
+                val endColor = card.accent.copy(alpha = if (dark) 0.22f else 0.10f)
+                val textColor = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
+                Surface(
+                    onClick = { onGenreSelect(card.query) },
+                    interactionSource = interaction,
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(0.5.dp, card.accent.copy(alpha = if (dark) 0.42f else 0.24f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(88.dp)
+                        .cloudPress(interaction),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.linearGradient(listOf(startColor, endColor)))
+                            .clipToBounds(),
+                    ) {
+                        Text(
+                            text = card.label,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 14.dp, top = 14.dp, end = 48.dp),
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = card.accent.copy(alpha = if (dark) 0.55f else 0.26f),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(54.dp)
+                                .graphicsLayer {
+                                    translationX = 14f
+                                    translationY = 14f
+                                    rotationZ = 20f
+                                },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = card.icon,
+                                    contentDescription = null,
+                                    tint = if (dark) Color.White.copy(alpha = 0.92f) else card.accent,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1909,7 +2018,7 @@ private fun CloudTrackBentoCard(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.queue_add)) },
-                leadingIcon = { Icon(Icons.Rounded.QueueMusic, contentDescription = null) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
                 onClick = {
                     menuExpanded = false
                     onAddToQueue()
@@ -1917,7 +2026,7 @@ private fun CloudTrackBentoCard(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.playlist_add_to_cd)) },
-                leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
                 onClick = {
                     menuExpanded = false
                     onAddToPlaylist()

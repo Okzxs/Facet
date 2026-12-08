@@ -853,4 +853,13 @@
     <string name="wave_vibe_night">Night</string>
     <string name="wave_vibe_energy">Energy</string>
     <string name="wave_vibe_chill">Chill</string>
+    <string name="search_try_for_you">Picked for you</string>
+    <string name="search_try_prefix">Try</string>
+    <string name="search_similar_to">Similar to %1$s</string>
+    <string name="settings_crossfade_seconds">%1$d s</string>
+    <string name="settings_crossfade_hint">Smoothly blend the end of one song into the start of the next</string>
+    <string name="queue_autoplay_cd">Autoplay</string>
+    <string name="queue_autoplay_title">Autoplay</string>
+    <string name="queue_autoplay_subtitle">Similar music chosen to play next</string>
+    <string name="queue_autoplay_pending">Similar tracks will be added automatically near the end of the queue</string>
 </resources>

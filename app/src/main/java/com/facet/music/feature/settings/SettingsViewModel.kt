@@ -189,6 +189,10 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setAutoplayEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoplayEnabled(enabled) }
+    }
+
     fun saveSoundCloudClientId(clientId: String) {
         viewModelScope.launch {
             settingsRepository.setSoundCloudClientId(clientId.trim())

@@ -115,8 +115,52 @@ class MusicService : MediaSessionService() {
     private var widgetThemeKey = ""
 
     private var exoPlayer: ExoPlayer? = null
+    private var standbyPlayer: ExoPlayer? = null
+    private var crossfadeEngine: CrossfadeEngine? = null
+    private var sessionAudioAttributes: AudioAttributes? = null
+    private var sharedAudioSessionId: Int = 0
     private var mediaSession: MediaSession? = null
     private lateinit var sessionActivity: PendingIntent
+
+    private val activePlayerListener = object : Player.Listener {
+        override fun onMediaItemTransition(
+            mediaItem: androidx.media3.common.MediaItem?,
+            reason: Int,
+        ) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+            ) {
+                crossfadeEngine?.onUserSeekOrSkip()
+            }
+            mediaSession?.let(::updateLikeButton)
+            exoPlayer?.let(::syncWidget)
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            exoPlayer?.let(::syncWidget)
+            crossfadeEngine?.onPlayingStateChanged(isPlaying)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val active = exoPlayer ?: return
+            if (playbackState == Player.STATE_READY) {
+                loadErrorPolicy.reset(TrackMediaItem.trackOf(active.currentMediaItem)?.id)
+            }
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                reason == Player.DISCONTINUITY_REASON_SKIP
+            ) {
+                crossfadeEngine?.onUserSeekOrSkip()
+            }
+            exoPlayer?.let(::syncWidget)
+        }
+    }
 
     private val widgetCommandReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -195,44 +239,27 @@ class MusicService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-
-        val mediaSourceFactory = DefaultMediaSourceFactory(
-            playbackDataSourceFactory.cacheDataSourceFactory,
-        ).setLoadErrorHandlingPolicy(loadErrorPolicy)
+        sessionAudioAttributes = audioAttributes
 
         val audioSessionId = runCatching {
             (getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager)
                 ?.generateAudioSessionId()
         }.getOrNull()?.takeIf { it > 0 } ?: 0
+        sharedAudioSessionId = audioSessionId
 
         val silenceSkipping = androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor()
-
-        val buffer = PlaybackAudioConfig.bufferProfile(
-            settingsRepository.snapshot?.audioBufferProfile ?: "MEDIUM",
+        val player = buildManagedPlayer(
+            audioAttributes = audioAttributes,
+            handleAudioFocus = true,
+            silenceSkipping = silenceSkipping,
         )
-        val player = ExoPlayer.Builder(this)
-            .setLoadControl(
-                androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(
-                        buffer.minBufferMs,
-                        buffer.maxBufferMs,
-                        buffer.playBufferMs,
-                        buffer.rebufferMs,
-                    )
-                    .build(),
-            )
-            .setMediaSourceFactory(mediaSourceFactory)
-            .setRenderersFactory(FacetRenderersFactory(this, silenceSkipping))
-            .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
-            .build()
 
         scope.launch {
             settingsRepository.settings.collect { settings ->
                 silenceSkipping.setEnabled(settings.skipSilenceEnabled)
                 withContext(Dispatchers.Main) {
-                    player.skipSilenceEnabled = settings.skipSilenceEnabled
+                    exoPlayer?.skipSilenceEnabled = settings.skipSilenceEnabled
+                    standbyPlayer?.skipSilenceEnabled = settings.skipSilenceEnabled
                 }
                 val themeKey = listOf(
                     settings.themeMode.name,
@@ -251,40 +278,82 @@ class MusicService : MediaSessionService() {
         }
 
         if (audioSessionId > 0) {
-            runCatching { player.setAudioSessionId(audioSessionId) }
             AudioSessionBridge.set(audioSessionId)
         }
 
-        player.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(
-                mediaItem: androidx.media3.common.MediaItem?,
-                reason: Int,
-            ) {
-                mediaSession?.let(::updateLikeButton)
-                syncWidget(player)
-            }
+        player.addListener(activePlayerListener)
+        exoPlayer = player
 
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                syncWidget(player)
-                updateFadeLoop(player)
-            }
+        val engine = CrossfadeEngine(
+            scope = scope,
+            activePlayer = { exoPlayer },
+            acquireStandby = { ensureStandbyPlayer(audioAttributes) },
+            fadeDurationMs = { settingsRepository.snapshot?.fadeMs ?: 0 },
+            onHandoff = ::adoptPlayer,
+        )
+        crossfadeEngine = engine
+        engine.startWatching()
 
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) {
-                    loadErrorPolicy.reset(TrackMediaItem.trackOf(player.currentMediaItem)?.id)
-                }
-            }
+        val forwardingPlayer = wrapSessionPlayer(player)
+        val session = MediaSession.Builder(this, forwardingPlayer)
+            .setSessionActivity(sessionActivity)
+            .setCallback(sessionCallback)
+            .setBitmapLoader(ArtworkBitmapLoader(this))
+            .setMediaButtonPreferences(listOf(PlaybackSessionCommands.likeButton(false)))
+            .build()
+        mediaSession = session
+        updateLikeButton(session)
+        return session
+    }
 
-            override fun onPositionDiscontinuity(
-                oldPosition: Player.PositionInfo,
-                newPosition: Player.PositionInfo,
-                reason: Int,
-            ) {
-                syncWidget(player)
+    private fun buildManagedPlayer(
+        audioAttributes: AudioAttributes,
+        handleAudioFocus: Boolean,
+        silenceSkipping: androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor? = null,
+    ): ExoPlayer {
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            playbackDataSourceFactory.cacheDataSourceFactory,
+        ).setLoadErrorHandlingPolicy(loadErrorPolicy)
+        val buffer = PlaybackAudioConfig.bufferProfile(
+            settingsRepository.snapshot?.audioBufferProfile ?: "MEDIUM",
+        )
+        val processor = silenceSkipping
+            ?: androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor().apply {
+                setEnabled(settingsRepository.snapshot?.skipSilenceEnabled == true)
             }
-        })
+        val built = ExoPlayer.Builder(this)
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        buffer.minBufferMs,
+                        buffer.maxBufferMs,
+                        buffer.playBufferMs,
+                        buffer.rebufferMs,
+                    )
+                    .build(),
+            )
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setRenderersFactory(FacetRenderersFactory(this, processor))
+            .setAudioAttributes(audioAttributes, handleAudioFocus)
+            .setHandleAudioBecomingNoisy(handleAudioFocus)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        if (sharedAudioSessionId > 0) {
+            runCatching { built.setAudioSessionId(sharedAudioSessionId) }
+        }
+        return built
+    }
 
-        val forwardingPlayer = object : ForwardingPlayer(player) {
+    private fun ensureStandbyPlayer(audioAttributes: AudioAttributes): ExoPlayer {
+        standbyPlayer?.let { return it }
+        return buildManagedPlayer(
+            audioAttributes = audioAttributes,
+            handleAudioFocus = false,
+        ).also { standbyPlayer = it }
+    }
+
+    private fun wrapSessionPlayer(player: ExoPlayer): ForwardingPlayer =
+        object : ForwardingPlayer(player) {
             override fun isCommandAvailable(command: Int): Boolean {
                 return when (command) {
                     Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> true
@@ -311,16 +380,23 @@ class MusicService : MediaSessionService() {
             }
         }
 
-        exoPlayer = player
-        val session = MediaSession.Builder(this, forwardingPlayer)
-            .setSessionActivity(sessionActivity)
-            .setCallback(sessionCallback)
-            .setBitmapLoader(ArtworkBitmapLoader(this))
-            .setMediaButtonPreferences(listOf(PlaybackSessionCommands.likeButton(false)))
-            .build()
-        mediaSession = session
-        updateLikeButton(session)
-        return session
+    private fun adoptPlayer(outgoing: ExoPlayer, incoming: ExoPlayer) {
+        val attrs = sessionAudioAttributes ?: return
+        runCatching {
+            outgoing.setAudioAttributes(attrs, false)
+            outgoing.setHandleAudioBecomingNoisy(false)
+            incoming.setAudioAttributes(attrs, true)
+            incoming.setHandleAudioBecomingNoisy(true)
+        }
+        outgoing.removeListener(activePlayerListener)
+        exoPlayer = incoming
+        standbyPlayer = outgoing
+        incoming.addListener(activePlayerListener)
+        mediaSession?.let { session ->
+            session.player = wrapSessionPlayer(incoming)
+            updateLikeButton(session)
+        }
+        syncWidget(incoming)
     }
 
     private fun updateLikeButton(session: MediaSession) {
@@ -435,35 +511,6 @@ class MusicService : MediaSessionService() {
             pauseAllPlayersAndStopSelf()
         }
         super.onTaskRemoved(rootIntent)
-    }
-
-    private var fadeJob: Job? = null
-
-    private fun updateFadeLoop(player: Player) {
-        fadeJob?.cancel()
-        if (!player.isPlaying) {
-            runCatching { player.volume = 1f }
-            return
-        }
-        fadeJob = scope.launch(Dispatchers.Main) {
-            var applied = -1f
-            while (isActive && player.isPlaying) {
-                val fadeMs = settingsRepository.snapshot?.fadeMs ?: 0
-                val duration = player.duration
-                val volume = PlaybackAudioConfig.fadeVolume(
-                    positionMs = player.currentPosition,
-                    durationMs = if (duration == C.TIME_UNSET) 0L else duration,
-                    fadeMs = fadeMs,
-                    hasNext = player.hasNextMediaItem(),
-                )
-                if (kotlin.math.abs(volume - applied) > 0.01f) {
-                    applied = volume
-                    runCatching { player.volume = volume }
-                }
-                delay(50L)
-            }
-            runCatching { player.volume = 1f }
-        }
     }
 
     private fun syncWidget(player: Player) {
@@ -622,6 +669,8 @@ class MusicService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        crossfadeEngine?.stopWatching()
+        crossfadeEngine = null
         widgetTicker?.cancel()
         widgetTicker = null
         widgetArtworkJob?.cancel()
@@ -629,6 +678,8 @@ class MusicService : MediaSessionService() {
         widgetLikedJob?.cancel()
         widgetLikedJob = null
         runCatching { unregisterReceiver(widgetCommandReceiver) }
+        standbyPlayer?.release()
+        standbyPlayer = null
         exoPlayer?.release()
         exoPlayer = null
         mediaSession?.release()

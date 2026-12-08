@@ -78,6 +78,12 @@ interface WaveRepository {
 
     suspend fun generateWave(): Result<WaveSelection>
 
+    suspend fun suggestAutoplay(
+        seed: Track,
+        excludeIds: Set<String> = emptySet(),
+        size: Int = 8,
+    ): Result<List<Track>> = Result.success(emptyList())
+
     companion object {
         const val DEFAULT_BATCH_SIZE = 20
     }

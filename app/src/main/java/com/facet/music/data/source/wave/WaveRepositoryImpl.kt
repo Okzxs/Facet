@@ -159,6 +159,20 @@ class WaveRepositoryImpl @Inject constructor(
             }.rethrowCancellation()
         }
 
+    override suspend fun suggestAutoplay(
+        seed: Track,
+        excludeIds: Set<String>,
+        size: Int,
+    ): Result<List<Track>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val seedKey = MusicNormalizer.trackKey(seed.artist, seed.title)
+            val ephemeralPlan = engine.startSession(isRadio = true, radioSeed = seed)
+                .copy(excludedTrackKeys = setOf(seedKey))
+            val generation = engine.nextBatch(ephemeralPlan, WaveSessionState(), size)
+            generation.tracks.filter { it.id.isNotBlank() && it.id !in excludeIds }
+        }.rethrowCancellation()
+    }
+
     override suspend fun nextBatch(size: Int): Result<WaveBatch> =
         withContext(Dispatchers.IO) {
             runCatching {

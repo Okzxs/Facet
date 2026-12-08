@@ -96,19 +96,30 @@ class SearchViewModelExternalRequestTest {
         every { settingsRepository.settings } returns flowOf(AppSettings())
     }
 
-    private fun createViewModel(events: NavigationEvents): SearchViewModel = SearchViewModel(
-        soundCloudRepository = soundCloudRepository,
-        youTubeRepository = youTubeRepository,
-        sourceRegistry = PlayableSourceRegistry(emptySet()),
-        searchHistoryStore = mockk(relaxed = true),
-        serviceStatusManager = statusManager,
-        connectivityObserver = connectivity,
-        navigationEvents = events,
-        settingsRepository = settingsRepository,
-        searchSuggestions = suggestions,
-        canonicalTrackRepository = mockk(relaxed = true),
-        downloadRepository = downloadRepository,
-        likedTracksRepository = likedTracksRepository,
-        playHistoryRepository = playHistoryRepository,
-    )
+    private fun createViewModel(events: NavigationEvents): SearchViewModel {
+        val lastFmRepository = mockk<com.facet.music.data.repository.LastFmRepository>(relaxed = true).apply {
+            coEvery { getTopArtists(any()) } returns Result.success(emptyList())
+            coEvery { getSimilarArtists(any(), any()) } returns Result.success(emptyList())
+        }
+        val artistRepository = mockk<com.facet.music.data.repository.ArtistRepository>(relaxed = true).apply {
+            coEvery { resolveByName(any()) } returns Result.success(null)
+        }
+        return SearchViewModel(
+            soundCloudRepository = soundCloudRepository,
+            youTubeRepository = youTubeRepository,
+            sourceRegistry = PlayableSourceRegistry(emptySet()),
+            searchHistoryStore = mockk(relaxed = true),
+            serviceStatusManager = statusManager,
+            connectivityObserver = connectivity,
+            navigationEvents = events,
+            settingsRepository = settingsRepository,
+            searchSuggestions = suggestions,
+            canonicalTrackRepository = mockk(relaxed = true),
+            downloadRepository = downloadRepository,
+            likedTracksRepository = likedTracksRepository,
+            playHistoryRepository = playHistoryRepository,
+            lastFmRepository = lastFmRepository,
+            artistRepository = artistRepository,
+        )
+    }
 }

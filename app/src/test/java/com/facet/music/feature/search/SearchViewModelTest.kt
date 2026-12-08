@@ -162,21 +162,32 @@ class SearchViewModelTest {
         coEvery { youTubeRepository.searchMusicSongs(any(), any()) } returns Result.success(emptyList())
     }
 
-    private fun createViewModel(): SearchViewModel = SearchViewModel(
-        soundCloudRepository = soundCloudRepository,
-        youTubeRepository = youTubeRepository,
-        sourceRegistry = PlayableSourceRegistry(emptySet()),
-        searchHistoryStore = mockk<SearchHistoryStore>(relaxed = true),
-        serviceStatusManager = statusManager,
-        connectivityObserver = connectivity,
-        navigationEvents = NavigationEvents(),
-        settingsRepository = settingsRepository,
-        searchSuggestions = suggestions,
-        canonicalTrackRepository = mockk(relaxed = true),
-        downloadRepository = downloadRepository,
-        likedTracksRepository = likedTracksRepository,
-        playHistoryRepository = playHistoryRepository,
-    )
+    private fun createViewModel(): SearchViewModel {
+        val lastFmRepository = mockk<com.facet.music.data.repository.LastFmRepository>(relaxed = true).apply {
+            coEvery { getTopArtists(any()) } returns Result.success(emptyList())
+            coEvery { getSimilarArtists(any(), any()) } returns Result.success(emptyList())
+        }
+        val artistRepository = mockk<com.facet.music.data.repository.ArtistRepository>(relaxed = true).apply {
+            coEvery { resolveByName(any()) } returns Result.success(null)
+        }
+        return SearchViewModel(
+            soundCloudRepository = soundCloudRepository,
+            youTubeRepository = youTubeRepository,
+            sourceRegistry = PlayableSourceRegistry(emptySet()),
+            searchHistoryStore = mockk<SearchHistoryStore>(relaxed = true),
+            serviceStatusManager = statusManager,
+            connectivityObserver = connectivity,
+            navigationEvents = NavigationEvents(),
+            settingsRepository = settingsRepository,
+            searchSuggestions = suggestions,
+            canonicalTrackRepository = mockk(relaxed = true),
+            downloadRepository = downloadRepository,
+            likedTracksRepository = likedTracksRepository,
+            playHistoryRepository = playHistoryRepository,
+            lastFmRepository = lastFmRepository,
+            artistRepository = artistRepository,
+        )
+    }
 
     private fun track(id: String, artist: String, title: String, source: Source) = Track(
         id = id,

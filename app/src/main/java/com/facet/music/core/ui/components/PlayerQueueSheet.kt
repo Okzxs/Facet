@@ -3,26 +3,54 @@ package com.facet.music.core.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -32,7 +60,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -54,28 +81,31 @@ fun PlayerQueueSheet(
     onToggleShuffle: () -> Unit,
     onToggleRepeat: () -> Unit,
     onDismiss: () -> Unit,
+    autoplayEnabled: Boolean = true,
+    autoplayTrackIds: Set<String> = emptySet(),
+    onToggleAutoplay: () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
-    val sheetHeight = (configuration.screenHeightDp * 0.78f).dp
+    val sheetHeight = (configuration.screenHeightDp * 0.80f).dp
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
 
     LaunchedEffect(currentIndex, queue.size) {
         if (currentIndex in queue.indices) {
-            listState.animateScrollToItem(currentIndex.coerceAtLeast(0))
+            listState.animateScrollToItem(0)
         }
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = {
             Box(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
-                    .size(width = 32.dp, height = 4.dp)
+                    .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
             )
@@ -85,7 +115,7 @@ fun PlayerQueueSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(sheetHeight)
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 20.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -94,73 +124,54 @@ fun PlayerQueueSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.queue_title),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     )
-                    Text(
-                        text = pluralStringResource(R.plurals.track_count, queue.size, queue.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(
-                            when (queueOrigin) {
-                                QueueOrigin.MAIN -> R.string.queue_origin_main
-                                QueueOrigin.WAVE -> R.string.queue_origin_wave
-                                QueueOrigin.WAVE_FROM_TRACK -> R.string.queue_origin_wave_track
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalIconToggleButton(
-                        checked = isShuffle,
-                        onCheckedChange = { onToggleShuffle() },
-                        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            checkedContentColor = MaterialTheme.colorScheme.primary,
-                        ),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Shuffle,
-                            contentDescription = stringResource(R.string.queue_shuffle_cd),
-                            modifier = Modifier.size(20.dp),
+                        Text(
+                            text = pluralStringResource(R.plurals.track_count, queue.size, queue.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-
-                    FilledTonalIconButton(
-                        onClick = onToggleRepeat,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (repeatMode != RepeatMode.OFF) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            contentColor = if (repeatMode != RepeatMode.OFF) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        ),
-                    ) {
-                        val icon = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = stringResource(R.string.queue_repeat_cd),
-                            modifier = Modifier.size(20.dp),
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(
+                                when (queueOrigin) {
+                                    QueueOrigin.MAIN -> R.string.queue_origin_main
+                                    QueueOrigin.WAVE -> R.string.queue_origin_wave
+                                    QueueOrigin.WAVE_FROM_TRACK -> R.string.queue_origin_wave_track
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
             }
 
+            QueueModePillBar(
+                isShuffle = isShuffle,
+                repeatMode = repeatMode,
+                autoplayEnabled = autoplayEnabled,
+                showAutoplay = queueOrigin == QueueOrigin.MAIN,
+                onToggleShuffle = onToggleShuffle,
+                onToggleRepeat = onToggleRepeat,
+                onToggleAutoplay = onToggleAutoplay,
+            )
+
+            Spacer(Modifier.height(12.dp))
+
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                 thickness = 0.5.dp,
             )
 
@@ -179,43 +190,71 @@ fun PlayerQueueSheet(
                 val safeIndex = currentIndex.coerceIn(0, queue.lastIndex)
                 val playedItems = queue.take(safeIndex).mapIndexed { index, track -> index to track }
                 val currentItem = queue.getOrNull(safeIndex)
-                val nextItems = queue.drop(safeIndex + 1)
+                val upcoming = queue.drop(safeIndex + 1)
                     .mapIndexed { offset, track -> (safeIndex + 1 + offset) to track }
+
+                val userNextItems = upcoming.filter { (_, track) -> track.id !in autoplayTrackIds }
+                val autoplayItems = upcoming.filter { (_, track) -> track.id in autoplayTrackIds }
 
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     currentItem?.let { track ->
                         item(key = "section_now") {
                             QueueSectionHeader(stringResource(R.string.queue_section_now))
                         }
-                        item(key = "current_${track.id}") {
+                        item(key = "current_${track.id}_$safeIndex") {
                             QueueTrackItem(
                                 track = track,
                                 isPlaying = true,
+                                showHandle = false,
                                 onClick = { onTrackClick(safeIndex) },
-                                onDismiss = { onRemoveTrack(safeIndex) },
+                                onRemove = { onRemoveTrack(safeIndex) },
                             )
                         }
                     }
 
-                    if (nextItems.isNotEmpty()) {
+                    if (userNextItems.isNotEmpty()) {
                         item(key = "section_next") {
                             QueueSectionHeader(stringResource(R.string.queue_section_next))
                         }
                         items(
-                            items = nextItems,
-                            key = { (_, track) -> "next_${track.id}" },
+                            items = userNextItems,
+                            key = { (index, track) -> "next_${track.id}_$index" },
                         ) { (index, track) ->
                             Box(Modifier.animateItem()) {
                                 QueueTrackItem(
                                     track = track,
                                     isPlaying = false,
+                                    showHandle = true,
                                     onClick = { onTrackClick(index) },
-                                    onDismiss = { onRemoveTrack(index) },
+                                    onRemove = { onRemoveTrack(index) },
+                                )
+                            }
+                        }
+                    }
+
+                    if (autoplayItems.isNotEmpty() || (queueOrigin == QueueOrigin.MAIN && autoplayEnabled)) {
+                        item(key = "section_autoplay") {
+                            AutoplaySectionHeader(
+                                active = autoplayEnabled,
+                                hasTracks = autoplayItems.isNotEmpty(),
+                            )
+                        }
+                        items(
+                            items = autoplayItems,
+                            key = { (index, track) -> "autoplay_${track.id}_$index" },
+                        ) { (index, track) ->
+                            Box(Modifier.animateItem()) {
+                                QueueTrackItem(
+                                    track = track,
+                                    isPlaying = false,
+                                    showHandle = true,
+                                    onClick = { onTrackClick(index) },
+                                    onRemove = { onRemoveTrack(index) },
                                 )
                             }
                         }
@@ -227,14 +266,15 @@ fun PlayerQueueSheet(
                         }
                         items(
                             items = playedItems,
-                            key = { (_, track) -> "played_${track.id}" },
+                            key = { (index, track) -> "played_${track.id}_$index" },
                         ) { (index, track) ->
                             Box(Modifier.animateItem()) {
                                 QueueTrackItem(
                                     track = track,
                                     isPlaying = false,
+                                    showHandle = false,
                                     onClick = { onTrackClick(index) },
-                                    onDismiss = { onRemoveTrack(index) },
+                                    onRemove = { onRemoveTrack(index) },
                                 )
                             }
                         }
@@ -246,13 +286,130 @@ fun PlayerQueueSheet(
 }
 
 @Composable
+private fun QueueModePillBar(
+    isShuffle: Boolean,
+    repeatMode: RepeatMode,
+    autoplayEnabled: Boolean,
+    showAutoplay: Boolean,
+    onToggleShuffle: () -> Unit,
+    onToggleRepeat: () -> Unit,
+    onToggleAutoplay: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(percent = 50),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QueueModeSegment(
+                icon = Icons.Filled.Shuffle,
+                contentDescription = stringResource(R.string.queue_shuffle_cd),
+                active = isShuffle,
+                onClick = onToggleShuffle,
+                modifier = Modifier.weight(1f),
+            )
+            QueueModeSegment(
+                icon = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                contentDescription = stringResource(R.string.queue_repeat_cd),
+                active = repeatMode != RepeatMode.OFF,
+                onClick = onToggleRepeat,
+                modifier = Modifier.weight(1f),
+            )
+            if (showAutoplay) {
+                QueueModeSegment(
+                    icon = Icons.Rounded.AllInclusive,
+                    contentDescription = stringResource(R.string.queue_autoplay_cd),
+                    active = autoplayEnabled,
+                    onClick = onToggleAutoplay,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueModeSegment(
+    icon: ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        label = "queueSegmentBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "queueSegmentFg",
+    )
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(bg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = fg,
+            modifier = Modifier.size(21.dp),
+        )
+    }
+}
+
+@Composable
 private fun QueueSectionHeader(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 2.dp),
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp),
     )
+}
+
+@Composable
+private fun AutoplaySectionHeader(
+    active: Boolean,
+    hasTracks: Boolean,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.AllInclusive,
+            contentDescription = null,
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.queue_autoplay_title),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(
+                    if (hasTracks) R.string.queue_autoplay_subtitle else R.string.queue_autoplay_pending,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -260,13 +417,14 @@ private fun QueueSectionHeader(text: String) {
 private fun QueueTrackItem(
     track: Track,
     isPlaying: Boolean,
+    showHandle: Boolean,
     onClick: () -> Unit,
-    onDismiss: () -> Unit,
+    onRemove: () -> Unit,
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             if (value == SwipeToDismissBoxValue.EndToStart || value == SwipeToDismissBoxValue.StartToEnd) {
-                onDismiss()
+                onRemove()
                 true
             } else {
                 false
@@ -296,7 +454,7 @@ private fun QueueTrackItem(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(MaterialTheme.shapes.large)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(color)
                     .padding(horizontal = 20.dp),
                 contentAlignment = alignment,
@@ -312,25 +470,36 @@ private fun QueueTrackItem(
         },
     ) {
         val containerColor = if (isPlaying) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainer
+            Color.Transparent
         }
 
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(MaterialTheme.shapes.large)
+                .clip(RoundedCornerShape(16.dp))
                 .clickable(onClick = onClick),
-            shape = MaterialTheme.shapes.large,
+            shape = RoundedCornerShape(16.dp),
             color = containerColor,
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (showHandle) {
+                    Icon(
+                        imageVector = Icons.Rounded.DragHandle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(18.dp),
+                    )
+                }
+
                 val context = LocalContext.current
                 val notePainter = rememberVectorPainter(Icons.Rounded.MusicNote)
                 val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
@@ -339,7 +508,7 @@ private fun QueueTrackItem(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(MaterialTheme.shapes.medium),
+                        .clip(RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     AsyncImage(
@@ -348,42 +517,25 @@ private fun QueueTrackItem(
                             .crossfade(200)
                             .build(),
                         contentDescription = track.title,
+                        contentScale = ContentScale.Crop,
                         placeholder = placeholderPainter,
                         error = notePainter,
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-
-                    if (isPlaying) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.45f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = stringResource(R.string.queue_playing_cd),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
                 }
 
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = if (isPlaying) FontWeight.SemiBold else FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Medium,
                         ),
                         color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.bodySmall,
@@ -393,14 +545,26 @@ private fun QueueTrackItem(
                     )
                 }
 
-                if (track.durationMs > 0) {
-                    val minutes = (track.durationMs / 1000) / 60
-                    val seconds = (track.durationMs / 1000) % 60
-                    Text(
-                        text = "%d:%02d".format(minutes, seconds),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.padding(start = 8.dp),
+                if (isPlaying) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .size(20.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.queue_remove_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }

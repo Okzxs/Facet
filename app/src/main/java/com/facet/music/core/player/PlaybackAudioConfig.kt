@@ -1,10 +1,20 @@
 package com.facet.music.core.player
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
 data class BufferProfile(
     val minBufferMs: Int,
     val maxBufferMs: Int,
     val playBufferMs: Int,
     val rebufferMs: Int,
+)
+
+data class CrossfadeGains(
+    val outgoing: Float,
+    val incoming: Float,
 )
 
 object PlaybackAudioConfig {
@@ -13,11 +23,29 @@ object PlaybackAudioConfig {
     const val FADE_SHORT = 1_500
     const val FADE_MEDIUM = 3_000
     const val FADE_LONG = 6_000
+    const val FADE_MAX_MS = 12_000
+    const val FADE_MAX_SECONDS = 12
 
     val FADE_OPTIONS = listOf(FADE_OFF, FADE_SHORT, FADE_MEDIUM, FADE_LONG)
 
-    fun sanitizeFade(ms: Int): Int =
-        if (ms in FADE_OPTIONS) ms else FADE_OFF
+    fun sanitizeFade(ms: Int): Int {
+        if (ms <= 0) return FADE_OFF
+        val clamped = ms.coerceIn(0, FADE_MAX_MS)
+        return ((clamped + 250) / 500) * 500
+    }
+
+    fun equalPowerGains(progress: Float): CrossfadeGains {
+        val p = progress.coerceIn(0f, 1f)
+        val angle = p * (PI.toFloat() / 2f)
+        val outRaw = cos(angle).coerceIn(0f, 1f)
+        val inRaw = sin(angle).coerceIn(0f, 1f)
+        val sum = (outRaw + inRaw).coerceAtLeast(1f)
+        val headroom = 1f / sqrt(sum)
+        return CrossfadeGains(
+            outgoing = (outRaw * headroom).coerceIn(0f, 1f),
+            incoming = (inRaw * headroom).coerceIn(0f, 1f),
+        )
+    }
 
     fun bufferProfile(name: String): BufferProfile = when (name.uppercase()) {
         "SMALL" -> BufferProfile(

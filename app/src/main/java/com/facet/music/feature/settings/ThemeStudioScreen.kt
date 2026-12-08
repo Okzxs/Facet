@@ -577,16 +577,32 @@ fun ThemeStudioScreen(
                         title = stringResource(R.string.studio_sound),
                         hint = stringResource(R.string.studio_sound_hint),
                     ) {
-                        StudioChipRow(
-                            title = stringResource(R.string.studio_fade),
-                            options = listOf(
-                                "0" to R.string.studio_fade_off,
-                                "1500" to R.string.studio_fade_short,
-                                "3000" to R.string.studio_fade_medium,
-                                "6000" to R.string.studio_fade_long,
-                            ),
-                            selected = settings.fadeMs.toString(),
-                            onSelect = { viewModel.setFadeMs(it.toInt()) },
+                        val crossfadeSec = kotlin.math.round((settings.fadeMs / 1000f).coerceIn(0f, 12f)).toInt()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.studio_fade),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = if (crossfadeSec == 0) {
+                                    stringResource(R.string.studio_fade_off)
+                                } else {
+                                    stringResource(R.string.settings_crossfade_seconds, crossfadeSec)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Slider(
+                            value = crossfadeSec.toFloat(),
+                            onValueChange = { viewModel.setFadeMs(kotlin.math.round(it).toInt() * 1_000) },
+                            valueRange = 0f..12f,
+                            steps = 11,
                         )
                         Spacer(Modifier.height(14.dp))
                         StudioChipRow(

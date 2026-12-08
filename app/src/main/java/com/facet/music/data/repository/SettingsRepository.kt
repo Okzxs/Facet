@@ -70,6 +70,7 @@ data class AppSettings(
     val glassIntensity: Float = 1f,
     val contentDensity: String = DENSITY_NORMAL,
     val transitionStyle: String = TRANSITION_YANDEX,
+    val autoplayEnabled: Boolean = true,
 ) {
     val isSpotifyConfigured: Boolean
         get() = spotifyClientId.isNotBlank() && spotifyClientSecret.isNotBlank()
@@ -308,6 +309,8 @@ interface SettingsRepository {
     suspend fun setContentDensity(density: String)
 
     suspend fun setTransitionStyle(style: String)
+
+    suspend fun setAutoplayEnabled(enabled: Boolean) {}
 
     suspend fun applyAppearanceBatch(transform: (AppSettings) -> AppSettings)
 

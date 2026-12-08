@@ -502,6 +502,10 @@ class PlayerViewModel @Inject constructor(
         playerController.toggleRepeat()
     }
 
+    fun toggleAutoplay() {
+        playerController.toggleAutoplay()
+    }
+
     fun playQueueTrack(index: Int) {
         playerController.playTrackAt(index)
     }
