@@ -299,11 +299,13 @@ fun SettingsHubScreen(
             }
         } else {
             item {
+                Spacer(Modifier.height(6.dp))
                 SettingsHubRow(
                     icon = Icons.Rounded.Favorite,
                     title = stringResource(R.string.settings_support_title),
                     subtitle = stringResource(R.string.settings_support_hint),
                     highlighted = true,
+                    position = SettingsCardPosition.SINGLE,
                     onClick = {
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL)))
@@ -311,29 +313,74 @@ fun SettingsHubScreen(
                     },
                 )
             }
-            item { HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
             item {
-                SettingsHubRow(Icons.Rounded.Palette, appearanceTitle, appearanceHint, onClick = onOpenStudio)
+                SettingsHubRow(
+                    icon = Icons.Rounded.Palette,
+                    title = appearanceTitle,
+                    subtitle = appearanceHint,
+                    position = SettingsCardPosition.TOP,
+                    onClick = onOpenStudio,
+                )
             }
             item {
-                SettingsHubRow(Icons.Rounded.Language, languageTitle, languageHint, onClick = onOpenLanguage)
+                SettingsHubRow(
+                    icon = Icons.Rounded.Language,
+                    title = languageTitle,
+                    subtitle = languageHint,
+                    position = SettingsCardPosition.BOTTOM,
+                    onClick = onOpenLanguage,
+                )
+            }
+            item { Spacer(Modifier.height(14.dp)) }
+            item {
+                SettingsHubRow(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = playbackTitle,
+                    subtitle = playbackHint,
+                    position = SettingsCardPosition.TOP,
+                    onClick = onOpenPlayback,
+                )
             }
             item {
-                SettingsHubRow(Icons.Rounded.GraphicEq, playbackTitle, playbackHint, onClick = onOpenPlayback)
+                SettingsHubRow(
+                    icon = Icons.Rounded.Hub,
+                    title = integrationsTitle,
+                    subtitle = integrationsHint,
+                    position = SettingsCardPosition.BOTTOM,
+                    onClick = onOpenIntegrations,
+                )
+            }
+            item { Spacer(Modifier.height(14.dp)) }
+            item {
+                SettingsHubRow(
+                    icon = Icons.Rounded.Shield,
+                    title = privacyTitle,
+                    subtitle = privacyHint,
+                    position = SettingsCardPosition.TOP,
+                    onClick = onOpenPrivacy,
+                )
             }
             item {
-                SettingsHubRow(Icons.Rounded.Hub, integrationsTitle, integrationsHint, onClick = onOpenIntegrations)
+                SettingsHubRow(
+                    icon = Icons.Rounded.BugReport,
+                    title = diagnosticsTitle,
+                    subtitle = diagnosticsHint,
+                    position = SettingsCardPosition.MIDDLE,
+                    onClick = onOpenDiagnostics,
+                )
             }
             item {
-                SettingsHubRow(Icons.Rounded.Shield, privacyTitle, privacyHint, onClick = onOpenPrivacy)
+                SettingsHubRow(
+                    icon = Icons.Rounded.Info,
+                    title = aboutTitle,
+                    subtitle = aboutHint,
+                    position = SettingsCardPosition.BOTTOM,
+                    onClick = onOpenAbout,
+                )
             }
             item {
-                SettingsHubRow(Icons.Rounded.BugReport, diagnosticsTitle, diagnosticsHint, onClick = onOpenDiagnostics)
-            }
-            item {
-                SettingsHubRow(Icons.Rounded.Info, aboutTitle, aboutHint, onClick = onOpenAbout)
-            }
-            item {
+                Spacer(Modifier.height(10.dp))
                 TextButton(
                     onClick = onOpenAdvanced,
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -962,6 +1009,8 @@ private fun SettingsPage(
     }
 }
 
+private enum class SettingsCardPosition { SINGLE, TOP, MIDDLE, BOTTOM }
+
 @Composable
 private fun SettingsHubRow(
     icon: ImageVector,
@@ -969,29 +1018,97 @@ private fun SettingsHubRow(
     subtitle: String,
     onClick: () -> Unit,
     highlighted: Boolean = false,
+    position: SettingsCardPosition = SettingsCardPosition.SINGLE,
 ) {
-    Row(
+    val shape = when (position) {
+        SettingsCardPosition.SINGLE -> androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+        SettingsCardPosition.TOP -> androidx.compose.foundation.shape.RoundedCornerShape(
+            topStart = 22.dp,
+            topEnd = 22.dp,
+            bottomStart = 6.dp,
+            bottomEnd = 6.dp,
+        )
+        SettingsCardPosition.MIDDLE -> androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
+        SettingsCardPosition.BOTTOM -> androidx.compose.foundation.shape.RoundedCornerShape(
+            topStart = 6.dp,
+            topEnd = 6.dp,
+            bottomStart = 22.dp,
+            bottomEnd = 22.dp,
+        )
+    }
+    val containerColor = if (highlighted) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val titleColor = if (highlighted) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val subtitleColor = if (highlighted) {
+        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = containerColor,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 16.dp, vertical = 1.5.dp),
     ) {
-        Surface(
-            modifier = Modifier.size(44.dp),
-            shape = CircleShape,
-            color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(21.dp))
+            Surface(
+                modifier = Modifier.size(42.dp),
+                shape = CircleShape,
+                color = if (highlighted) {
+                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
+                contentColor = if (highlighted) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
             }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = titleColor,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = subtitleColor.copy(alpha = 0.65f),
+            )
         }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f))
     }
 }
 

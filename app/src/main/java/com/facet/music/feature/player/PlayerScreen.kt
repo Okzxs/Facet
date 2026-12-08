@@ -6,6 +6,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -74,6 +75,7 @@ import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.*
@@ -373,19 +375,31 @@ fun PlayerScreen(
 
     val gradientBackdrop = dynamicColorsEnabled &&
         appSettings.playerBackdrop == AppSettings.BACKDROP_COVER
-    val backgroundBrush = remember(gradientBackdrop, coverAccent, themeBackground) {
-        val deep = if (themeBackground.luminance() < 0.4f) {
-            Color(0xFF0B0C10)
+    val isClassicFamily = LocalFacetStyle.current.family == com.facet.music.core.ui.theme.ThemeFamily.CLASSIC
+    val backgroundBrush = remember(gradientBackdrop, isClassicFamily, coverAccent, playerColors.primaryContainer, themeBackground) {
+        if (isClassicFamily && !gradientBackdrop) {
+            Brush.verticalGradient(
+                0f to themeBackground,
+                1f to themeBackground,
+            )
         } else {
-            themeBackground
+            val dark = themeBackground.luminance() < 0.4f
+            val baseDeep = if (dark) {
+                lerpColor(Color(0xFF0A0B0F), coverAccent, if (gradientBackdrop) 0.14f else 0.04f)
+            } else {
+                lerpColor(themeBackground, coverAccent, if (gradientBackdrop) 0.08f else 0.02f)
+            }
+            val topTint = coverAccent.copy(alpha = if (gradientBackdrop) (if (dark) 0.52f else 0.30f) else 0.12f)
+                .compositeOver(baseDeep)
+            val midTint = playerColors.primaryContainer.copy(alpha = if (gradientBackdrop) (if (dark) 0.36f else 0.22f) else 0.06f)
+                .compositeOver(baseDeep)
+            Brush.verticalGradient(
+                0.0f to topTint,
+                0.42f to midTint,
+                0.78f to lerpColor(midTint, baseDeep, 0.55f),
+                1.0f to baseDeep,
+            )
         }
-        val topAlpha = if (gradientBackdrop) 0.62f else 0.18f
-        Brush.verticalGradient(
-            0f to coverAccent.copy(alpha = topAlpha).compositeOver(themeBackground),
-            0.3f to coverAccent.copy(alpha = topAlpha * 0.48f).compositeOver(themeBackground),
-            0.58f to lerpColor(themeBackground, deep, if (gradientBackdrop) 0.55f else 0.22f),
-            1f to deep,
-        )
     }
 
     val lyricsBackdrop by animateFloatAsState(
@@ -579,8 +593,9 @@ fun PlayerScreen(
                         navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = stringResource(R.string.common_back),
+                                modifier = Modifier.size(28.dp),
                             )
                         }
                     },
@@ -596,12 +611,12 @@ fun PlayerScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(40.dp)
                                             .graphicsLayer {
                                                 alpha = ((coverMorph.value - 0.98f) / 0.02f)
                                                     .coerceIn(0f, 1f)
                                             }
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(10.dp))
                                             .onGloballyPositioned {
                                                 headerArtBounds = it.boundsInRoot()
                                             },
@@ -617,7 +632,9 @@ fun PlayerScreen(
                                     Column {
                                         Text(
                                             text = track?.title ?: "—",
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -632,25 +649,13 @@ fun PlayerScreen(
                                     }
                                 }
                             } else {
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.player_now_playing),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = track?.artist ?: "—",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            shadow = Shadow(
-                                                color = coverAccent.copy(alpha = 0.55f),
-                                                blurRadius = 18f,
-                                            ),
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                Text(
+                                    text = stringResource(R.string.player_now_playing),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     },
@@ -1349,127 +1354,158 @@ private fun CloudPlayerPanel(
     modifier: Modifier = Modifier,
     progressContent: @Composable () -> Unit,
 ) {
-    val style = LocalFacetStyle.current
-    val effectiveGlass = style.effectiveGlassLevel
-    val panelColor = if (effectiveGlass == GlassLevel.OFF) {
-        containerColor.copy(alpha = 0.97f)
-    } else {
-        containerColor
-    }
-    val panelBorder = glassRimBorder(effectiveGlass, style.glassIntensity) ?: BorderStroke(
-        width = 1.dp,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-    )
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
-        color = panelColor,
-        tonalElevation = 0.dp,
-        border = panelBorder,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 6.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            progressContent()
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        progressContent()
+
+        Spacer(Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onPrev,
+                modifier = Modifier.size(56.dp),
             ) {
-                CloudPillIconButton(
-                    icon = Icons.Filled.SkipPrevious,
+                Icon(
+                    imageVector = Icons.Filled.SkipPrevious,
                     contentDescription = stringResource(R.string.common_previous_cd),
-                    onClick = onPrev,
-                    contentColor = contentColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp),
-                )
-                CloudPlayPill(
-                    isPlaying = isPlaying,
-                    isBuffering = isBuffering,
-                    accentColor = accentColor,
-                    onAccentColor = onAccentColor,
-                    onClick = onPlayPause,
-                    modifier = Modifier
-                        .weight(1.5f)
-                        .height(58.dp),
-                )
-                CloudPillIconButton(
-                    icon = Icons.Filled.SkipNext,
-                    contentDescription = stringResource(R.string.common_next_cd),
-                    onClick = onNext,
-                    contentColor = contentColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp),
+                    tint = contentColor,
+                    modifier = Modifier.size(36.dp),
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+
+            ExpressiveMorphPlayButton(
+                isPlaying = isPlaying,
+                isBuffering = isBuffering,
+                accentColor = accentColor,
+                onAccentColor = onAccentColor,
+                onClick = onPlayPause,
+            )
+
+            IconButton(
+                onClick = onNext,
+                modifier = Modifier.size(56.dp),
             ) {
-                CloudTextPill(
-                    text = if (playbackSpeed == 1f) "1×" else "${playbackSpeed}×",
-                    onClick = onSpeedClick,
-                    contentColor = contentColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp),
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = stringResource(R.string.common_next_cd),
+                    tint = contentColor,
+                    modifier = Modifier.size(36.dp),
                 )
-                if (onLyricsClick != null) {
-                    CloudTextPill(
-                        text = stringResource(
-                            if (isLyricsMode) R.string.player_cover else R.string.player_lyrics,
-                        ),
-                        icon = Icons.Rounded.Lyrics,
-                        onClick = onLyricsClick,
-                        contentColor = contentColor,
-                        modifier = Modifier
-                            .weight(1.4f)
-                            .height(42.dp),
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                onClick = onSpeedClick,
+                shape = CircleShape,
+                color = contentColor.copy(alpha = 0.08f),
+                contentColor = contentColor.copy(alpha = 0.86f),
+            ) {
+                Text(
+                    text = if (playbackSpeed == 1f) "1×" else "${playbackSpeed}×",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+
+            if (onLyricsClick != null) {
+                Surface(
+                    onClick = onLyricsClick,
+                    shape = CircleShape,
+                    color = if (isLyricsMode) {
+                        accentColor.copy(alpha = 0.22f)
+                    } else {
+                        contentColor.copy(alpha = 0.08f)
+                    },
+                    contentColor = if (isLyricsMode) accentColor else contentColor.copy(alpha = 0.88f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lyrics,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(
+                                if (isLyricsMode) R.string.player_cover else R.string.player_lyrics,
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                onClick = onQueueClick,
+                shape = CircleShape,
+                color = contentColor.copy(alpha = 0.08f),
+                contentColor = contentColor.copy(alpha = 0.86f),
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = stringResource(R.string.queue_title),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                CloudPillIconButton(
-                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = stringResource(R.string.queue_title),
-                    onClick = onQueueClick,
-                    contentColor = contentColor,
-                    modifier = Modifier
-                        .width(54.dp)
-                        .height(42.dp),
-                )
             }
         }
     }
 }
 
 @Composable
-private fun CloudPlayPill(
+private fun ExpressiveMorphPlayButton(
     isPlaying: Boolean,
     isBuffering: Boolean,
     accentColor: Color,
     onAccentColor: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isPlaying) 24.dp else 38.dp,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
+        label = "playMorphCorner",
+    )
     val pop = remember { Animatable(1f) }
     LaunchedEffect(isPlaying) {
-        pop.snapTo(0.9f)
+        pop.snapTo(0.90f)
         pop.animateTo(1f, Motion.bounce())
     }
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = modifier
+        modifier = Modifier
+            .size(76.dp)
             .cloudPress(interactionSource)
             .graphicsLayer {
                 scaleX = pop.value
                 scaleY = pop.value
             },
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(cornerRadius),
         color = accentColor,
         contentColor = onAccentColor,
         tonalElevation = 0.dp,
@@ -1477,7 +1513,7 @@ private fun CloudPlayPill(
         Box(contentAlignment = Alignment.Center) {
             if (isBuffering) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(28.dp),
                     color = onAccentColor,
                     strokeWidth = 3.dp,
                 )
@@ -1487,80 +1523,9 @@ private fun CloudPlayPill(
                     contentDescription = stringResource(
                         if (isPlaying) R.string.common_pause_cd else R.string.common_play_cd,
                     ),
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(36.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun CloudPillIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    contentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        modifier = modifier.cloudPress(interactionSource),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = contentColor,
-        tonalElevation = 0.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CloudTextPill(
-    text: String,
-    onClick: () -> Unit,
-    contentColor: Color,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        modifier = modifier.cloudPress(interactionSource),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = contentColor,
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

@@ -902,7 +902,6 @@ private fun SuggestionChips(onSuggestion: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentQueriesRow(
     queries: List<String>,
@@ -910,15 +909,17 @@ private fun RecentQueriesRow(
     onClear: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+        modifier = Modifier.padding(top = 10.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.search_recent),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
@@ -932,12 +933,11 @@ private fun RecentQueriesRow(
                 )
             }
         }
-        Spacer(Modifier.height(4.dp))
-        FlowRow(
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            queries.forEach { query ->
+            items(queries, key = { it }) { query ->
                 AssistChip(
                     onClick = { onClick(query) },
                     label = {
@@ -955,7 +955,7 @@ private fun RecentQueriesRow(
                             modifier = Modifier.size(16.dp),
                         )
                     },
-                    shape = MaterialTheme.shapes.large,
+                    shape = CircleShape,
                     colors = AssistChipDefaults.assistChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         labelColor = MaterialTheme.colorScheme.onSurface,
@@ -1032,40 +1032,57 @@ private fun IdleState(
         items(browseGenreCards.size, key = { browseGenreCards[it].label }) { index ->
             val card = browseGenreCards[index]
             val interaction = remember { MutableInteractionSource() }
-            val container = card.accent.copy(alpha = if (dark) 0.24f else 0.14f)
-            val tint = if (dark) Color.White.copy(alpha = 0.92f) else card.accent
+            val startColor = card.accent.copy(alpha = if (dark) 0.56f else 0.24f)
+            val endColor = card.accent.copy(alpha = if (dark) 0.22f else 0.10f)
+            val textColor = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
             Surface(
                 onClick = { onGenreSelect(card.query) },
                 interactionSource = interaction,
-                shape = RoundedCornerShape(18.dp),
-                color = container,
-                border = BorderStroke(0.5.dp, card.accent.copy(alpha = if (dark) 0.36f else 0.24f)),
+                shape = RoundedCornerShape(20.dp),
+                color = Color.Transparent,
+                border = BorderStroke(0.5.dp, card.accent.copy(alpha = if (dark) 0.42f else 0.24f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(74.dp)
+                    .height(88.dp)
                     .cloudPress(interaction),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .background(Brush.linearGradient(listOf(startColor, endColor)))
+                        .clipToBounds(),
                 ) {
                     Text(
                         text = card.label,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = textColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.TopStart),
-                    )
-                    Icon(
-                        imageVector = card.icon,
-                        contentDescription = null,
-                        tint = tint.copy(alpha = 0.72f),
                         modifier = Modifier
-                            .size(28.dp)
-                            .align(Alignment.BottomEnd),
+                            .align(Alignment.TopStart)
+                            .padding(start = 14.dp, top = 14.dp, end = 48.dp),
                     )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = card.accent.copy(alpha = if (dark) 0.55f else 0.26f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(54.dp)
+                            .graphicsLayer {
+                                translationX = 14f
+                                translationY = 14f
+                                rotationZ = 20f
+                            },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = card.icon,
+                                contentDescription = null,
+                                tint = if (dark) Color.White.copy(alpha = 0.92f) else card.accent,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -381,7 +381,22 @@ fun LibraryScreen(
                 }
             }
 
-            if (selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.LIKED) {
+            if (selectedFilter == LibraryFilter.ALL) {
+                item(key = "library_dashboard") {
+                    CloudReveal(index = 0) {
+                        LibraryCollectionDashboard(
+                            likedTracks = likedTracks,
+                            likedSubtitle = likedTracksSubtitle(likedTracks),
+                            downloadedCount = downloadedTracks.size,
+                            onLikedClick = onLikedTracksClick,
+                            onLikedPlay = {
+                                likedTracks.firstOrNull()?.let { onTrackClick(it, likedTracks) }
+                            },
+                            onDownloadedClick = { selectedFilter = LibraryFilter.DOWNLOADED },
+                        )
+                    }
+                }
+            } else if (selectedFilter == LibraryFilter.LIKED) {
                 item(key = "library_favorites") {
                     CloudReveal(index = 0) {
                         LibraryFavoritesHero(
@@ -394,7 +409,9 @@ fun LibraryScreen(
                         )
                     }
                 }
+            }
 
+            if (selectedFilter == LibraryFilter.ALL || selectedFilter == LibraryFilter.LIKED) {
                 if (likedTracks.isNotEmpty()) {
                     val previewLimit = if (selectedFilter == LibraryFilter.LIKED) 30 else 5
                     val previewTracks = likedTracks.take(previewLimit)
@@ -421,7 +438,6 @@ fun LibraryScreen(
                             onArtistClick = { onArtistClick(track) },
                             onPlayNext = { handlePlayNext(track) },
                             onAddToQueue = { handleAddToQueue(track) },
-                            modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
                 }
@@ -967,6 +983,159 @@ private fun importErrorRes(error: ImportError): Int = when (error) {
 private const val PREVIEW_TRACK_COUNT = 10
 
 private const val PLAYLIST_GRID_COLUMNS = 2
+
+@Composable
+private fun LibraryCollectionDashboard(
+    likedTracks: List<Track>,
+    likedSubtitle: String,
+    downloadedCount: Int,
+    onLikedClick: () -> Unit,
+    onLikedPlay: () -> Unit,
+    onDownloadedClick: () -> Unit,
+) {
+    val coverUrl = likedTracks.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Surface(
+            onClick = onLikedClick,
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier
+                .weight(1.25f)
+                .height(124.dp),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (coverUrl != null) {
+                    AsyncImage(
+                        model = coverUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0.0f to MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+                                    1.0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.80f),
+                                ),
+                            ),
+                    )
+                }
+                val fg = if (coverUrl != null) androidx.compose.ui.graphics.Color.White
+                else MaterialTheme.colorScheme.onPrimaryContainer
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        if (likedTracks.isNotEmpty()) {
+                            FilledIconButton(
+                                onClick = onLikedPlay,
+                                modifier = Modifier.size(34.dp),
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f),
+                                    contentColor = androidx.compose.ui.graphics.Color.Black,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = stringResource(R.string.common_play_cd),
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = stringResource(R.string.library_favorites),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = fg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = likedSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = fg.copy(alpha = 0.82f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            onClick = onDownloadedClick,
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .weight(0.95f)
+                .height(124.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.DownloadDone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = stringResource(R.string.library_tab_downloaded),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.track_count,
+                            downloadedCount,
+                            downloadedCount,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun LibraryFavoritesHero(

@@ -45,11 +45,14 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -226,24 +229,82 @@ fun HomeScreen(
                     }
                 }
 
-                if (quickPickTracks.isNotEmpty()) {
-                    item(key = "home_quick_picks") {
-                        QuickPickGrid(
-                            tracks = quickPickTracks,
-                            family = family,
-                            onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
-                            modifier = Modifier.padding(horizontal = HomeGutter),
-                        )
+                when (family) {
+                    ThemeFamily.FLOW -> {
+                        if (heroTrack != null) {
+                            item(key = "flow_live_hero") {
+                                FlowLiveCoverHero(
+                                    track = heroTrack,
+                                    onContinue = { onTrackClick(heroTrack, recentTracks) },
+                                    onWaveClick = onWaveClick,
+                                    showWave = showWavePromo,
+                                    modifier = Modifier.padding(horizontal = HomeGutter),
+                                )
+                            }
+                        } else if (showWavePromo) {
+                            item(key = "home_wave_card") {
+                                WavePromoBanner(
+                                    family = family,
+                                    onClick = onWaveClick,
+                                    modifier = Modifier.padding(horizontal = HomeGutter),
+                                )
+                            }
+                        }
+                        if (quickPickTracks.size > 1) {
+                            item(key = "home_quick_picks") {
+                                QuickPickGrid(
+                                    tracks = quickPickTracks.drop(1).take(4),
+                                    family = family,
+                                    onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
+                                    modifier = Modifier.padding(horizontal = HomeGutter),
+                                )
+                            }
+                        }
                     }
-                }
 
-                if (showWavePromo) {
-                    item(key = "home_wave_card") {
-                        WavePromoBanner(
-                            family = family,
-                            onClick = onWaveClick,
-                            modifier = Modifier.padding(horizontal = HomeGutter),
-                        )
+                    ThemeFamily.CLOUD -> {
+                        if (showWavePromo || uiState.recommendations.isNotEmpty() || recentTracks.isNotEmpty()) {
+                            item(key = "cloud_expressive_carousel") {
+                                CloudExpressiveHeroCarousel(
+                                    showWave = showWavePromo,
+                                    tracks = (uiState.recommendations + recentTracks).distinctBy { it.id }.take(5),
+                                    onWaveClick = onWaveClick,
+                                    onTrackClick = onTrackClick,
+                                )
+                            }
+                        }
+                        if (quickPickTracks.isNotEmpty()) {
+                            item(key = "home_quick_picks") {
+                                QuickPickGrid(
+                                    tracks = quickPickTracks.take(4),
+                                    family = family,
+                                    onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
+                                    modifier = Modifier.padding(horizontal = HomeGutter),
+                                )
+                            }
+                        }
+                    }
+
+                    ThemeFamily.CLASSIC -> {
+                        if (quickPickTracks.isNotEmpty()) {
+                            item(key = "home_quick_picks") {
+                                QuickPickGrid(
+                                    tracks = quickPickTracks.take(4),
+                                    family = family,
+                                    onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
+                                    modifier = Modifier.padding(horizontal = HomeGutter),
+                                )
+                            }
+                        }
+                        if (showWavePromo) {
+                            item(key = "home_wave_card") {
+                                WavePromoBanner(
+                                    family = family,
+                                    onClick = onWaveClick,
+                                    modifier = Modifier.padding(horizontal = HomeGutter),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -393,6 +454,300 @@ private fun HomeTopHeader(
                     contentDescription = stringResource(R.string.home_settings_cd),
                     modifier = Modifier.size(20.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowLiveCoverHero(
+    track: Track,
+    onContinue: () -> Unit,
+    onWaveClick: () -> Unit,
+    showWave: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(28.dp)
+    Surface(
+        onClick = onContinue,
+        interactionSource = interaction,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.14f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(198.dp)
+            .cloudPress(interaction),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            HomeArtwork(
+                url = track.artworkUrl,
+                modifier = Modifier.fillMaxSize(),
+                shape = shape,
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Black.copy(alpha = 0.24f),
+                                0.45f to Color.Black.copy(alpha = 0.56f),
+                                1.0f to Color.Black.copy(alpha = 0.86f),
+                            ),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.18f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_continue),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
+
+                Column {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onContinue,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color.Black,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.height(38.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.common_play_cd),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                        }
+                        if (showWave) {
+                            Surface(
+                                onClick = onWaveClick,
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.18f),
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.28f)),
+                                modifier = Modifier.height(38.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Waves,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.home_wave_title),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color.White,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CloudExpressiveHeroCarousel(
+    showWave: Boolean,
+    tracks: List<Track>,
+    onWaveClick: () -> Unit,
+    onTrackClick: (Track, List<Track>) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = HomeGutter),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (showWave) {
+            item(key = "carousel_wave") {
+                val interaction = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = onWaveClick,
+                    interactionSource = interaction,
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .width(264.dp)
+                        .height(164.dp)
+                        .cloudPress(interaction),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        WaveContourBackdrop(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Waves,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(21.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.weight(1f))
+                                FilledIconButton(
+                                    onClick = onWaveClick,
+                                    modifier = Modifier.size(40.dp),
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.primaryContainer,
+                                    ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = stringResource(R.string.home_wave_title),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.home_wave_title),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_wave_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        items(tracks, key = { "hero_${it.id}" }) { track ->
+            val interaction = remember { MutableInteractionSource() }
+            val shape = RoundedCornerShape(28.dp)
+            Surface(
+                onClick = { onTrackClick(track, tracks) },
+                interactionSource = interaction,
+                shape = shape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .width(248.dp)
+                    .height(164.dp)
+                    .cloudPress(interaction),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    HomeArtwork(
+                        url = track.artworkUrl,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = shape,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.32f to Color.Transparent,
+                                    1.0f to Color.Black.copy(alpha = 0.84f),
+                                ),
+                            ),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.80f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.24f),
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -722,13 +1077,34 @@ private fun HomeArtworkTrackRow(
                         onClick = { onTrackClick(track, tracks) },
                     ),
             ) {
-                HomeArtwork(
-                    url = track.artworkUrl,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f),
-                    shape = artShape,
-                )
+                ) {
+                    HomeArtwork(
+                        url = track.artworkUrl,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = artShape,
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.48f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .size(32.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = track.title,
@@ -785,6 +1161,7 @@ private fun HomeChartsPager(
                                 rank = page * CHART_PAGE_SIZE + position + 1,
                                 track = track,
                                 artShape = artShape,
+                                showDivider = position < pages[page].lastIndex,
                                 onClick = { onTrackClick(track, tracks) },
                             )
                         }
@@ -802,53 +1179,63 @@ private fun HomeChartRow(
     rank: Int,
     track: Track,
     artShape: Shape,
+    showDivider: Boolean,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(58.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .cloudPress(interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = ripple(),
-                onClick = onClick,
-            )
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = rank.toString(),
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = if (rank <= 3) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.width(24.dp),
-        )
-        HomeArtwork(
-            url = track.artworkUrl,
-            modifier = Modifier.size(46.dp),
-            shape = artShape,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .cloudPress(interaction)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    onClick = onClick,
+                )
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = track.title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                text = rank.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (rank <= 3) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                },
+                modifier = Modifier.width(26.dp),
             )
-            Text(
-                text = track.artist,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            HomeArtwork(
+                url = track.artworkUrl,
+                modifier = Modifier.size(46.dp),
+                shape = artShape,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 88.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
             )
         }
     }

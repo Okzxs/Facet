@@ -6,6 +6,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -24,6 +25,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -305,54 +307,64 @@ internal fun ExpressiveHeroZone(
                     lyricBlurEnabled = lyricBlurEnabled,
                 )
             } else {
+                val artPlayScale by animateFloatAsState(
+                    targetValue = if (isPlaying) 1f else 0.90f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+                    label = "artPlayScale",
+                )
+                val coverCorner = coverShapeOverride ?: RoundedCornerShape(24.dp)
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(heroScroll)
-                        .padding(horizontal = 16.dp),
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    Spacer(Modifier.height(8.dp))
                     AnimatedContent(
                         targetState = display,
                         transitionSpec = {
-                            ((fadeIn(tween(durationMillis = 340)) +
-                                slideInVertically(tween(durationMillis = 340)) { it / 12 }) togetherWith
-                                (fadeOut(tween(durationMillis = 220)) +
-                                    slideOutVertically(tween(durationMillis = 220)) { -it / 12 }))
+                            ((fadeIn(tween(durationMillis = 300)) +
+                                slideInVertically(tween(durationMillis = 300)) { it / 16 }) togetherWith
+                                (fadeOut(tween(durationMillis = 190)) +
+                                    slideOutVertically(tween(durationMillis = 190)) { -it / 16 }))
                                 .using(SizeTransform(clip = false))
                         },
-                        contentAlignment = Alignment.TopCenter,
+                        contentAlignment = Alignment.Center,
                         label = "trackSwitch",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                     ) { state ->
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(coverFraction)
+                                    .fillMaxWidth(0.96f)
                                     .aspectRatio(1f)
                                     .graphicsLayer {
                                         alpha = coverAlpha
-                                        rotationY = tiltX.floatValue * 3.5f
-                                        rotationX = -tiltY.floatValue * 2.2f
-                                        cameraDistance = 14f * density
+                                        scaleX = artPlayScale
+                                        scaleY = artPlayScale
+                                        rotationY = tiltX.floatValue * 2.5f
+                                        rotationX = -tiltY.floatValue * 1.6f
+                                        cameraDistance = 16f * density
                                     }
                                     .shadow(
-                                        elevation = 26.dp,
-                                        shape = artworkShape,
+                                        elevation = if (isPlaying) 28.dp else 12.dp,
+                                        shape = coverCorner,
                                         clip = false,
-                                        ambientColor = palette.primary.copy(alpha = 0.32f),
-                                        spotColor = Color.Black.copy(alpha = 0.28f),
+                                        ambientColor = palette.primary.copy(alpha = 0.36f),
+                                        spotColor = Color.Black.copy(alpha = 0.34f),
                                     )
-                                    .clip(artworkShape)
+                                    .clip(coverCorner)
                                     .then(coverSwipeModifier)
                                     .onGloballyPositioned {
                                         if (!isDismissDragging) {
                                             onArtworkBoundsChanged(it.boundsInRoot())
                                         }
-                                    }
+                                    },
                             ) {
                                 DisposableEffect(trackKey) {
                                     onDispose { onArtworkBoundsChanged(null) }
@@ -366,19 +378,12 @@ internal fun ExpressiveHeroZone(
                                                 alpha = if (dragY < -1f) 1f else 0f
                                             },
                                     ) {
-                                        Surface(
-                                            modifier = Modifier.fillMaxSize(),
-                                            shape = artworkShape,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            tonalElevation = 0.dp,
-                                        ) {
-                                            ArtworkImage(
-                                                artworkUrl = nextArtworkUrl,
-                                                shape = artworkShape,
-                                                notePainter = notePainter,
-                                                placeholderPainter = placeholderPainter,
-                                            )
-                                        }
+                                        ArtworkImage(
+                                            artworkUrl = nextArtworkUrl,
+                                            shape = coverCorner,
+                                            notePainter = notePainter,
+                                            placeholderPainter = placeholderPainter,
+                                        )
                                     }
                                 }
                                 if (previousArtworkUrl != null) {
@@ -390,19 +395,12 @@ internal fun ExpressiveHeroZone(
                                                 alpha = if (dragY > 1f) 1f else 0f
                                             },
                                     ) {
-                                        Surface(
-                                            modifier = Modifier.fillMaxSize(),
-                                            shape = artworkShape,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            tonalElevation = 0.dp,
-                                        ) {
-                                            ArtworkImage(
-                                                artworkUrl = previousArtworkUrl,
-                                                shape = artworkShape,
-                                                notePainter = notePainter,
-                                                placeholderPainter = placeholderPainter,
-                                            )
-                                        }
+                                        ArtworkImage(
+                                            artworkUrl = previousArtworkUrl,
+                                            shape = coverCorner,
+                                            notePainter = notePainter,
+                                            placeholderPainter = placeholderPainter,
+                                        )
                                     }
                                 }
                                 Surface(
@@ -410,13 +408,13 @@ internal fun ExpressiveHeroZone(
                                         .fillMaxSize()
                                         .graphicsLayer { translationY = dragY }
                                         .then(if (state.key == trackKey) coverModifier else Modifier),
-                                    shape = artworkShape,
+                                    shape = coverCorner,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     tonalElevation = 0.dp,
                                 ) {
                                     ArtworkImage(
                                         artworkUrl = state.artworkUrl,
-                                        shape = artworkShape,
+                                        shape = coverCorner,
                                         notePainter = notePainter,
                                         placeholderPainter = placeholderPainter,
                                     )
@@ -430,16 +428,10 @@ internal fun ExpressiveHeroZone(
                                     if (direction != 0) {
                                         Surface(
                                             shape = MaterialTheme.shapes.large,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                                                .copy(alpha = 0.94f),
-                                            tonalElevation = 0.dp,
-                                            shadowElevation = 0.dp,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(
-                                                    horizontal = 18.dp,
-                                                    vertical = 12.dp,
-                                                ),
+                                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Icon(
@@ -468,90 +460,67 @@ internal fun ExpressiveHeroZone(
                                         }
                                     }
                                 }
-                                if (immersiveLayout) {
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    0.5f to Color.Transparent,
-                                                    1f to Color.Black.copy(alpha = 0.74f),
-                                                ),
-                                            ),
-                                    )
-                                    Column(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .basicMarquee(iterations = Int.MAX_VALUE),
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val artistClick = onArtistClick
+                                Text(
+                                    text = artist,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .then(
+                                            if (artistClick != null) {
+                                                Modifier.clickable { artistClick() }
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                )
+                                if (source != null && !source.isMetadataOnly) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Surface(
+                                        onClick = { onSourceClick?.invoke() },
+                                        enabled = onSourceClick != null,
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                                     ) {
                                         Text(
-                                            text = state.title,
-                                            style = MaterialTheme.typography.headlineSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = Color.White,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = state.artist,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = Color.White.copy(alpha = 0.86f),
+                                            text = sourceLabel(source),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         )
                                     }
                                 }
                             }
-                            if (!immersiveLayout) {
-                                Spacer(Modifier.height(16.dp))
-                                Text(
-                                    text = state.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            val artistClick = onArtistClick
-                            val artistModifier = if (artistClick != null) {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { artistClick() }
-                            } else {
-                                Modifier.fillMaxWidth()
-                            }
-                            Text(
-                                text = state.artist,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = artistModifier,
-                            )
-                            if (source != null && !source.isMetadataOnly) {
-                                Spacer(Modifier.height(2.dp))
-                                val sourceModifier = if (onSourceClick != null) {
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(MaterialTheme.shapes.small)
-                                        .clickable { onSourceClick() }
-                                } else {
-                                    Modifier.fillMaxWidth()
-                                }
-                                Text(
-                                    text = stringResource(R.string.player_source, sourceLabel(source)),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                                    maxLines = 1,
-                                    textAlign = TextAlign.Center,
-                                    modifier = sourceModifier,
-                                )
-                            }
                             if (sourceSubstitution != null) {
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = stringResource(
                                         R.string.player_source_substituted,
@@ -560,108 +529,83 @@ internal fun ExpressiveHeroZone(
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.tertiary,
-                                    maxLines = 2,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (canDownload) {
-                            DownloadSquircle(
-                                state = downloadState,
-                                primaryColor = actionAccent,
-                                primaryContainerColor = actionContainer,
-                                idleContainerColor = actionIdleContainer,
-                                onClick = onDownloadClick,
-                            )
-                        } else {
-                            Spacer(Modifier.size(48.dp))
-                        }
-                        LikeSquircle(
-                            isLiked = isLiked,
-                            primaryColor = actionAccent,
-                            primaryContainerColor = actionContainer,
-                            idleContainerColor = actionIdleContainer,
-                            onToggleLike = onToggleLike,
-                        )
-                        DislikeSquircle(
-                            isDisliked = isDisliked,
-                            idleContainerColor = actionIdleContainer,
-                            onToggleDislike = onToggleDislike,
-                        )
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Surface(
-                        onClick = onOpenQueue,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.62f),
-                        tonalElevation = 0.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                            ) {
-                                ArtworkImage(
-                                    artworkUrl = nextArtworkUrl,
-                                    shape = MaterialTheme.shapes.medium,
-                                    notePainter = notePainter,
-                                    placeholderPainter = placeholderPainter,
-                                )
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(
-                                        if (nextTitle != null) R.string.player_up_next
-                                        else R.string.player_queue_end,
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = nextTitle ?: stringResource(R.string.player_open_queue),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (nextTitle != null && !nextArtist.isNullOrBlank()) {
-                                    Text(
-                                        text = nextArtist,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                            }
+                        }
+
+                        Spacer(Modifier.width(8.dp))
+
+                        val likeScale = remember { Animatable(1f) }
+                        LaunchedEffect(isLiked) {
+                            if (isLiked) {
+                                likeScale.snapTo(0.75f)
+                                likeScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f))
+                            }
+                        }
+                        IconButton(
+                            onClick = onToggleLike,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .graphicsLayer {
+                                    scaleX = likeScale.value
+                                    scaleY = likeScale.value
+                                },
+                        ) {
+                            Icon(
+                                imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = stringResource(R.string.player_like_cd),
+                                tint = if (isLiked) actionAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(25.dp),
+                            )
+                        }
+
+                        if (canDownload) {
+                            IconButton(
+                                onClick = onDownloadClick,
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                when (downloadState) {
+                                    is DownloadState.InProgress -> CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = actionAccent,
+                                    )
+                                    is DownloadState.Downloaded -> Icon(
+                                        imageVector = Icons.Rounded.DownloadDone,
+                                        contentDescription = stringResource(R.string.player_download_cd),
+                                        tint = actionAccent,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    else -> Icon(
+                                        imageVector = Icons.Rounded.Download,
+                                        contentDescription = stringResource(R.string.player_download_cd),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
                             }
-                            Spacer(Modifier.width(10.dp))
+                        }
+
+                        IconButton(
+                            onClick = onToggleDislike,
+                            modifier = Modifier.size(40.dp),
+                        ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                                contentDescription = stringResource(R.string.queue_title),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp),
+                                imageVector = Icons.Filled.ThumbDown,
+                                contentDescription = stringResource(R.string.player_dislike_cd),
+                                tint = if (isDisliked) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                },
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
-                    Spacer(Modifier.height(24.dp))
+
+                    Spacer(Modifier.height(6.dp))
                 }
             }
         }

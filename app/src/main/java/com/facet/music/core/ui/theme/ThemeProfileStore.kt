@@ -30,6 +30,6 @@ class ThemeProfileStore @Inject constructor(
 
     private companion object {
         const val PREFS_NAME = "facet_theme_profiles"
-        const val KEY_PREFIX = "theme:"
+        const val KEY_PREFIX = "theme_v2:"
     }
 }

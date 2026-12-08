@@ -6,6 +6,7 @@
 
 package com.facet.music.feature.wave
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -13,7 +14,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -93,7 +96,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -168,27 +177,39 @@ fun WaveScreen(
         }
     }
 
+    val vibeColor by animateColorAsState(
+        targetValue = vibeAccentColor(uiState.vibe),
+        animationSpec = tween(420),
+        label = "waveVibeAccent",
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        WaveFullBleedBackdrop(
+            accent = vibeColor,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(topInset + 360.dp),
+        )
+
         LazyColumn(
             state = rememberLazyListState(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = WaveScreenPadding,
-                end = WaveScreenPadding,
                 top = topInset + 16.dp,
-                bottom = 128.dp + bottomInset,
+                bottom = 36.dp + bottomInset,
             ),
-            verticalArrangement = Arrangement.spacedBy(WaveGridGap),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "wave_hero") {
                 CloudReveal(index = 0) {
                     WaveHero(
                         mood = uiState.mood,
                         vibe = uiState.vibe,
+                        accent = vibeColor,
                         trackCount = tracks.size,
                         isGenerating = uiState.isGenerating,
                         onPlay = onHeroPlay,
@@ -198,26 +219,24 @@ fun WaveScreen(
             }
 
             item(key = "wave_mood") {
-                CloudReveal(index = 1) {
-                    WaveMoodSection(
-                        mood = uiState.mood,
-                        onMood = viewModel::setMood,
-                    )
-                }
+                WaveMoodSection(
+                    mood = uiState.mood,
+                    accent = vibeColor,
+                    onMood = viewModel::setMood,
+                    modifier = Modifier.padding(horizontal = WaveScreenPadding),
+                )
             }
 
             item(key = "wave_vibe") {
-                CloudReveal(index = 2) {
-                    WaveVibeSection(
-                        vibe = uiState.vibe,
-                        onVibe = viewModel::setVibe,
-                    )
-                }
+                WaveVibeSection(
+                    vibe = uiState.vibe,
+                    onVibe = viewModel::setVibe,
+                )
             }
 
             if (hasMeta) {
                 item(key = "wave_meta") {
-                    CloudReveal(index = 2) {
+                    Box(modifier = Modifier.padding(horizontal = WaveScreenPadding)) {
                         WaveMetaRow(
                             genres = uiState.genres,
                             fromSimilar = uiState.fromSimilar,
@@ -231,31 +250,29 @@ fun WaveScreen(
 
             uiState.error?.let { message ->
                 item(key = "wave_error") {
-                    CloudReveal(index = 3) {
-                        WaveStatusBanner(
-                            message = message,
-                            actionLabel = stringResource(R.string.home_retry),
-                            onAction = onRestartWave,
-                            icon = Icons.Rounded.ErrorOutline,
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                    }
+                    WaveStatusBanner(
+                        message = message,
+                        actionLabel = stringResource(R.string.home_retry),
+                        onAction = onRestartWave,
+                        icon = Icons.Rounded.ErrorOutline,
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = WaveScreenPadding, vertical = 6.dp),
+                    )
                 }
             }
 
             if (uiState.isGenerating) {
                 item(key = "wave_loading") {
-                    CloudReveal(index = 2) {
-                        WaveGeneratingPanel(modifier = Modifier.padding(top = 10.dp))
-                    }
+                    WaveGeneratingPanel(
+                        modifier = Modifier.padding(horizontal = WaveScreenPadding, vertical = 6.dp),
+                    )
                 }
             }
 
             if (!uiState.isGenerating && !hasTracks && uiState.error == null) {
                 item(key = "wave_empty") {
-                    CloudReveal(index = 2) {
+                    Box(modifier = Modifier.padding(horizontal = WaveScreenPadding)) {
                         EmptyState(
                             icon = Icons.Rounded.Waves,
                             title = stringResource(R.string.wave_title),
@@ -270,47 +287,28 @@ fun WaveScreen(
 
             if (hasTracks) {
                 item(key = "wave_queue_header") {
-                    CloudReveal(index = 3) {
-                        WaveQueueHeader(
-                            count = tracks.size,
-                            isGenerating = uiState.isGenerating,
-                            onReset = viewModel::resetWave,
-                        )
-                    }
-                }
-
-                item(key = "wave_wide") {
-                    CloudReveal(index = 4) {
-                        WaveTrackCard(
-                            track = tracks.first(),
-                            index = 0,
-                            hero = true,
-                            debugEnabled = BuildConfig.DEBUG,
-                            onClick = { viewModel.playTrack(tracks.first()) },
-                            onLongClick = { debugTrack = tracks.first() },
-                            onArtistClick = { onArtistClick(tracks.first()) },
-                            onExplain = { viewModel.openExplanation(tracks.first()) },
-                        )
-                    }
+                    WaveQueueHeader(
+                        count = tracks.size,
+                        isGenerating = uiState.isGenerating,
+                        onReset = viewModel::resetWave,
+                        modifier = Modifier.padding(horizontal = WaveScreenPadding),
+                    )
                 }
 
                 itemsIndexed(
-                    items = rows,
-                    key = { index, row ->
-                        "wave_row_${index}_${row.joinToString("|") { it.id }}"
-                    },
-                ) { rowIndex, row ->
-                    WaveReveal(index = 5 + rowIndex) {
-                        WaveBentoRow(
-                            tracks = row,
-                            startIndex = 1 + rowIndex * 2,
-                            debugEnabled = BuildConfig.DEBUG,
-                            onPlay = viewModel::playTrack,
-                            onLongClick = { debugTrack = it },
-                            onArtistClick = onArtistClick,
-                            onExplain = viewModel::openExplanation,
-                        )
-                    }
+                    items = tracks,
+                    key = { index, track -> "wave_track_${index}_${track.id}" },
+                ) { index, track ->
+                    WaveTrackCard(
+                        track = track,
+                        index = index,
+                        hero = true,
+                        debugEnabled = BuildConfig.DEBUG,
+                        onClick = { viewModel.playTrack(track) },
+                        onLongClick = { debugTrack = track },
+                        onArtistClick = { onArtistClick(track) },
+                        onExplain = { viewModel.openExplanation(track) },
+                    )
                 }
 
                 if (uiState.isExhausted) {
@@ -322,7 +320,7 @@ fun WaveScreen(
                             icon = Icons.Rounded.Waves,
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(top = 10.dp),
+                            modifier = Modifier.padding(horizontal = WaveScreenPadding, vertical = 6.dp),
                         )
                     }
                 }
@@ -381,9 +379,83 @@ private fun trackKey(track: Track): String =
     MusicNormalizer.trackKey(track.artist, track.title)
 
 @Composable
+private fun WaveFullBleedBackdrop(
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val bg = MaterialTheme.colorScheme.background
+    val transition = rememberInfiniteTransition(label = "waveStationAura")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wavePhase",
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "wavePulse",
+    )
+
+    Canvas(modifier = modifier) {
+        val center = Offset(size.width * 0.5f, size.height * 0.44f)
+        val mainRadius = size.width * 0.68f * pulse
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to accent.copy(alpha = 0.34f),
+                    0.52f to accent.copy(alpha = 0.14f),
+                    1.0f to Color.Transparent,
+                ),
+                center = center,
+                radius = mainRadius,
+            ),
+            radius = mainRadius,
+            center = center,
+        )
+
+        repeat(3) { layer ->
+            val path = Path()
+            val yBase = size.height * (0.48f + layer * 0.08f)
+            val amp = (14f + layer * 5f).dp.toPx()
+            val step = 12f
+            var x = 0f
+            while (x <= size.width + step) {
+                val y = yBase + sin((x / size.width) * PI * 2.4 + phase + layer * 1.3).toFloat() * amp
+                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                x += step
+            }
+            drawPath(
+                path = path,
+                color = accent.copy(alpha = 0.18f - layer * 0.04f),
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+
+        drawRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.Transparent,
+                    0.65f to Color.Transparent,
+                    1.0f to bg,
+                ),
+            ),
+        )
+    }
+}
+
+@Composable
 private fun WaveHero(
     mood: WaveMood,
     vibe: WaveVibe,
+    accent: Color,
     trackCount: Int,
     isGenerating: Boolean,
     onPlay: () -> Unit,
@@ -391,8 +463,7 @@ private fun WaveHero(
 ) {
     val hasTracks = trackCount > 0
     val interactionSource = remember { MutableInteractionSource() }
-    val primary = vibeAccentColor(vibe)
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
     val playLabel = stringResource(
         when {
             isGenerating -> R.string.wave_generating
@@ -401,153 +472,93 @@ private fun WaveHero(
         },
     )
 
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 248.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
+            .padding(horizontal = WaveScreenPadding, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            WaveCloudBackdrop(
-                accent = primary,
-                modifier = Modifier.matchParentSize(),
-            )
-            Column(
+        Text(
+            text = stringResource(R.string.wave_title),
+            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (vibe == WaveVibe.ANY) {
+                "${moodLabel(mood)} · ${
+                    if (hasTracks) pluralStringResource(R.plurals.track_count, trackCount, trackCount)
+                    else stringResource(R.string.wave_subtitle)
+                }"
+            } else {
+                "${vibeLabel(vibe)} · ${moodLabel(mood)}"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(26.dp))
+
+        Box(
+            modifier = Modifier.size(136.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.wave_title),
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    .size(136.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.12f)),
+            )
+            Box(
+                modifier = Modifier
+                    .size(114.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.22f)),
+            )
+            Box(
+                modifier = Modifier
+                    .size(92.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = ripple(color = onAccent),
+                        enabled = !isGenerating,
+                        onClick = onPlay,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        shape = PillShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = if (vibe == WaveVibe.ANY) moodIcon(mood) else vibeIcon(vibe),
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = if (vibe == WaveVibe.ANY) moodLabel(mood) else vibeLabel(vibe),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.wave_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Spacer(Modifier.height(22.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier.size(92.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(92.dp)
-                                .clip(CircleShape)
-                                .background(primary.copy(alpha = 0.14f)),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(76.dp)
-                                .clip(CircleShape)
-                                .background(primary)
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = ripple(color = onPrimary),
-                                    enabled = !isGenerating,
-                                    onClick = onPlay,
-                                )
-                                .cloudPress(interactionSource),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isGenerating) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(28.dp),
-                                    color = onPrimary,
-                                    strokeWidth = 3.dp,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = playLabel,
-                                    tint = onPrimary,
-                                    modifier = Modifier.size(38.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.width(16.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = playLabel,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (hasTracks) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.track_count,
-                                    trackCount,
-                                    trackCount,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (hasTracks && !isGenerating) {
-                            Spacer(Modifier.height(10.dp))
-                            WavePillAction(
-                                icon = Icons.Rounded.Refresh,
-                                label = stringResource(R.string.wave_new),
-                                onClick = onRestart,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    .cloudPress(interactionSource),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isGenerating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(30.dp),
+                        color = onAccent,
+                        strokeWidth = 3.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = playLabel,
+                        tint = onAccent,
+                        modifier = Modifier.size(46.dp),
+                    )
                 }
             }
+        }
+
+        if (hasTracks && !isGenerating) {
+            Spacer(Modifier.height(16.dp))
+            WavePillAction(
+                icon = Icons.Rounded.Refresh,
+                label = stringResource(R.string.wave_new),
+                onClick = onRestart,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
@@ -562,102 +573,60 @@ private fun vibeAccentColor(vibe: WaveVibe): Color = when (vibe) {
 }
 
 @Composable
-private fun WaveCloudBackdrop(
-    accent: Color = MaterialTheme.colorScheme.primary,
-    modifier: Modifier = Modifier,
-) {
-    val primary = accent
-    val secondary = MaterialTheme.colorScheme.secondary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    val puff = MaterialTheme.colorScheme.surfaceContainerHighest
-    val transition = rememberInfiniteTransition(label = "waveAura")
-    val driftA by transition.animateFloat(
-        initialValue = -0.06f,
-        targetValue = 0.06f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "waveDriftA",
-    )
-    val driftB by transition.animateFloat(
-        initialValue = 0.05f,
-        targetValue = -0.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 11500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "waveDriftB",
-    )
-
-    Canvas(modifier = modifier) {
-        val topCenter = Offset(size.width * (0.82f + driftA), size.height * (0.14f + driftB))
-        val topRadius = size.width * 0.64f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(primary.copy(alpha = 0.34f), Color.Transparent),
-                center = topCenter,
-                radius = topRadius,
-            ),
-            radius = topRadius,
-            center = topCenter,
-        )
-
-        val leftCenter = Offset(size.width * (0.12f - driftB), size.height * (0.54f + driftA))
-        val leftRadius = size.width * 0.50f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(tertiary.copy(alpha = 0.22f), Color.Transparent),
-                center = leftCenter,
-                radius = leftRadius,
-            ),
-            radius = leftRadius,
-            center = leftCenter,
-        )
-
-        val rightCenter = Offset(size.width * (0.88f + driftB), size.height * (0.76f - driftA))
-        val rightRadius = size.width * 0.46f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(secondary.copy(alpha = 0.18f), Color.Transparent),
-                center = rightCenter,
-                radius = rightRadius,
-            ),
-            radius = rightRadius,
-            center = rightCenter,
-        )
-
-        drawCircle(
-            color = puff.copy(alpha = 0.32f),
-            radius = size.width * 0.22f,
-            center = Offset(size.width * 0.10f, size.height * 0.94f),
-        )
-    }
-}
-
-@Composable
 private fun WaveMoodSection(
     mood: WaveMood,
+    accent: Color,
     onMood: (WaveMood) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.padding(top = 4.dp)) {
-        Text(
-            text = stringResource(R.string.wave_mood_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.height(10.dp))
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = PillShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             WaveMood.entries.forEach { item ->
-                WaveMoodChip(
-                    mood = item,
-                    selected = mood == item,
+                val selected = mood == item
+                Surface(
                     onClick = { onMood(item) },
                     modifier = Modifier.weight(1f),
-                )
+                    shape = PillShape,
+                    color = if (selected) accent else Color.Transparent,
+                    contentColor = if (selected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = moodIcon(item),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = moodLabel(item),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }
@@ -668,39 +637,32 @@ private fun WaveVibeSection(
     vibe: WaveVibe,
     onVibe: (WaveVibe) -> Unit,
 ) {
-    Column {
-        Text(
-            text = stringResource(R.string.wave_vibe_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.height(10.dp))
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(WaveVibe.entries, key = { it.name }) { item ->
-                val selected = vibe == item
-                FilterChip(
-                    selected = selected,
-                    onClick = { onVibe(item) },
-                    shape = PillShape,
-                    label = {
-                        Text(
-                            text = vibeLabel(item),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = vibeIcon(item),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                )
-            }
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = WaveScreenPadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(WaveVibe.entries, key = { it.name }) { item ->
+            val selected = vibe == item
+            FilterChip(
+                selected = selected,
+                onClick = { onVibe(item) },
+                shape = PillShape,
+                label = {
+                    Text(
+                        text = vibeLabel(item),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = vibeIcon(item),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
         }
     }
 }
@@ -882,11 +844,12 @@ private fun WaveQueueHeader(
     count: Int,
     isGenerating: Boolean,
     onReset: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(top = 12.dp),
+            .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1015,119 +978,77 @@ private fun WaveTrackCard(
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .cloudPress(interactionSource)
-                .combinedClickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClickLabel = stringResource(R.string.common_play_cd),
-                    onLongClickLabel = if (debugEnabled) {
-                        stringResource(R.string.track_actions_cd)
-                    } else {
-                        null
-                    },
-                    onLongClick = if (debugEnabled) onLongClick else null,
-                    onClick = onClick,
-                ),
-            shape = shape,
-            color = MaterialTheme.colorScheme.background,
-            tonalElevation = 0.dp,
-        ) {
-            if (hero) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = ripple(),
+                        onClickLabel = stringResource(R.string.common_play_cd),
+                        onLongClickLabel = if (debugEnabled) {
+                            stringResource(R.string.track_actions_cd)
+                        } else {
+                            null
+                        },
+                        onLongClick = if (debugEnabled) onLongClick else null,
+                        onClick = onClick,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WaveCleanArtwork(
+                    track = track,
+                    modifier = Modifier.size(52.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = (index + 1).toString().padStart(2, '0'),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(28.dp),
+                        text = track.title,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    WaveCleanArtwork(
-                        track = track,
-                        modifier = Modifier.size(54.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = track.artist,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .clickable(onClick = onArtistClick),
-                            )
-                            if (track.durationMs > 0) {
-                                Text(
-                                    text = " · ${formatDuration(track.durationMs)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = stringResource(R.string.track_actions_cd),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            } else {
-                Column {
-                    WaveBentoArtwork(
-                        track = track,
-                        index = index,
-                        onMenuClick = { menuExpanded = true },
-                        onPlayClick = onClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f),
-                    )
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = track.artist,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable(onClick = onArtistClick),
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clickable(onClick = onArtistClick),
                         )
-                        Spacer(Modifier.height(8.dp))
-                        WaveMetaChip(
-                            text = if (track.durationMs > 0) formatDuration(track.durationMs) else "",
-                        )
+                        if (track.durationMs > 0) {
+                            Text(
+                                text = " · ${formatDuration(track.durationMs)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.track_actions_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 80.dp, end = 16.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
+            )
         }
 
         DropdownMenu(
