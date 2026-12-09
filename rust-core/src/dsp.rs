@@ -189,7 +189,6 @@ pub struct FacetAudioEngine {
     target_gain: f32,
     attack_coeff: f32,
     release_coeff: f32,
-    measured_lufs: f32,
     crossfade_gain: f32,
     crossfade_target: f32,
     crossfade_step: f32,
@@ -227,7 +226,6 @@ impl FacetAudioEngine {
             target_gain: 1.0,
             attack_coeff,
             release_coeff,
-            measured_lufs: target_lufs,
             crossfade_gain: 1.0,
             crossfade_target: 1.0,
             crossfade_step: 0.0,
@@ -271,7 +269,6 @@ impl FacetAudioEngine {
         self.mean_square_ema = 0.0;
         self.current_gain = 1.0;
         self.target_gain = 1.0;
-        self.measured_lufs = self.target_lufs;
     }
 
     pub fn set_enabled(&mut self, enabled: bool) {
@@ -311,10 +308,6 @@ impl FacetAudioEngine {
             let samples = ((self.sample_rate as f32) * (ramp_ms / 1000.0)).max(1.0);
             self.crossfade_step = (clamped - self.crossfade_gain) / samples;
         }
-    }
-
-    pub fn measured_lufs(&self) -> f32 {
-        self.measured_lufs
     }
 
     fn rebuild_eq_coeffs(&mut self) {
@@ -380,7 +373,6 @@ impl FacetAudioEngine {
         self.mean_square_ema += self.ema_alpha * (frame_energy - self.mean_square_ema);
         if self.mean_square_ema > 1e-10 {
             let lufs = (-0.691 + 10.0 * self.mean_square_ema.log10()) as f32;
-            self.measured_lufs = lufs;
             if lufs > GATE_LUFS {
                 let delta_db = (self.target_lufs - lufs).clamp(MAX_ATTEN_DB, MAX_BOOST_DB);
                 self.target_gain = 10.0_f32.powf(delta_db / 20.0);

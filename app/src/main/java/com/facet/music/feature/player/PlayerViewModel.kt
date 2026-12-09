@@ -33,7 +33,6 @@ import com.facet.music.data.repository.CanonicalTrackRepository
 import com.facet.music.data.repository.LikedTracksRepository
 import com.facet.music.data.repository.LyricsRepository
 import com.facet.music.data.repository.SettingsRepository
-import com.facet.music.data.repository.SoundCloudRepository
 import com.facet.music.data.repository.TasteRepository
 import com.facet.music.data.repository.WaveRepository
 import com.facet.music.data.source.lyrics.LyricsTranslationEngine
@@ -50,7 +49,6 @@ import javax.inject.Inject
 
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
-    private val soundCloudRepository: SoundCloudRepository,
     private val lyricsRepository: LyricsRepository,
     private val likedTracksRepository: LikedTracksRepository,
     private val dislikedTrackDao: DislikedTrackDao,
@@ -76,6 +74,7 @@ class PlayerViewModel @Inject constructor(
 
     private var lyricsOriginal: LyricsData? = null
     private var currentLyricLines: List<LyricLine> = emptyList()
+    private var manualLyricsJob: Job? = null
 
     private val lyricsCache = object : LinkedHashMap<String, LyricsData>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LyricsData>): Boolean {
@@ -211,6 +210,7 @@ class PlayerViewModel @Inject constructor(
                 .map { it.currentTrack }
                 .distinctUntilChanged()
                 .flatMapLatest { track ->
+                    manualLyricsJob?.cancel()
                     flow<Unit> { if (track != null) loadLyrics(track) }
                 }
                 .collect()
@@ -253,8 +253,7 @@ class PlayerViewModel @Inject constructor(
                         .onFailure { error ->
                             Log.w(tag, "Волна не записала дизлайк", error)
                         }
-                    if (waveRepository.activeSession.value != null ||
-                        playerState.value.queueOrigin == QueueOrigin.WAVE ||
+                    if (playerState.value.queueOrigin == QueueOrigin.WAVE ||
                         playerState.value.queueOrigin == QueueOrigin.WAVE_FROM_TRACK
                     ) {
                         runCatching { playerController.removeUpcomingByArtist(track.artist) }
@@ -279,11 +278,10 @@ class PlayerViewModel @Inject constructor(
                 waveRepository.blockArtist(
                     com.facet.music.core.text.MusicNormalizer.normalizeArtist(track.artist),
                 )
-                playerController.removeUpcomingByArtist(track.artist)
-                if (waveRepository.activeSession.value != null ||
-                    playerState.value.queueOrigin == QueueOrigin.WAVE ||
+                if (playerState.value.queueOrigin == QueueOrigin.WAVE ||
                     playerState.value.queueOrigin == QueueOrigin.WAVE_FROM_TRACK
                 ) {
+                    playerController.removeUpcomingByArtist(track.artist)
                     playerController.playNext()
                 }
             }.onFailure { error ->
@@ -382,21 +380,27 @@ class PlayerViewModel @Inject constructor(
     ) {
         val targetQueue = if (queue.isNotEmpty()) queue else listOf(track)
         val startIndex = targetQueue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        val sameTrack = playerState.value.currentTrack?.id == track.id
 
         _uiState.update {
-            it.copy(
-                track = track,
-                positionMs = 0L,
-                isResolving = true,
-                error = null,
-                lyricsData = null,
-                isLyricsLoading = true,
-                lyricsError = null,
-            )
-        }
-
-        viewModelScope.launch {
-            loadLyrics(track)
+            if (sameTrack) {
+                it.copy(
+                    track = track,
+                    positionMs = 0L,
+                    isResolving = true,
+                    error = null,
+                )
+            } else {
+                it.copy(
+                    track = track,
+                    positionMs = 0L,
+                    isResolving = true,
+                    error = null,
+                    lyricsData = null,
+                    isLyricsLoading = true,
+                    lyricsError = null,
+                )
+            }
         }
 
         if (resetWave) {
@@ -518,16 +522,24 @@ class PlayerViewModel @Inject constructor(
         val currentTrack = track ?: _uiState.value.track ?: playerState.value.currentTrack ?: return
         if (_uiState.value.lyricsData == null && !_uiState.value.isLyricsLoading) {
             _uiState.update { it.copy(isLyricsLoading = true, lyricsError = null) }
-            viewModelScope.launch {
+            manualLyricsJob?.cancel()
+            manualLyricsJob = viewModelScope.launch {
                 loadLyrics(currentTrack)
             }
         }
     }
 
+    private fun isActiveTrack(trackId: String): Boolean {
+        val currentId = playerState.value.currentTrack?.id ?: _uiState.value.track?.id
+        return currentId == trackId
+    }
+
     private suspend fun loadLyrics(track: Track) {
         Log.d("LRCLIB", "PlayerViewModel.loadLyrics для трека '${track.title}' (${track.artist})")
         val key = lyricsKey(track)
-        lyricsCache[key]?.let { cached ->
+        val cached = synchronized(lyricsCache) { lyricsCache[key] }
+        if (cached != null) {
+            if (!isActiveTrack(track.id)) return
             val timed = withStoredTimings(track, cached)
             lyricsOriginal = timed
             currentLyricLines = linesOf(timed)
@@ -553,9 +565,10 @@ class PlayerViewModel @Inject constructor(
                 val data = withContext(Dispatchers.Default) {
                     buildLyricsData(withStoredTimings(track, result))
                 }
-                currentLyricLines = linesOf(data)
                 Log.d("LRCLIB", "PlayerViewModel: тексты успешно получены (isSynced=${data.isSynced}, строк=${data.lines.size})")
                 synchronized(lyricsCache) { lyricsCache[key] = data }
+                if (!isActiveTrack(track.id)) return
+                currentLyricLines = linesOf(data)
                 lyricsOriginal = data
                 _uiState.update {
                     it.copy(
@@ -569,6 +582,7 @@ class PlayerViewModel @Inject constructor(
                 prefetchNextLyrics()
             }
             .onFailure { error ->
+                if (!isActiveTrack(track.id)) return
                 val friendlyError = error.toFriendlyPlaybackError(UiError.Lyrics)
                 Log.w("LRCLIB", "PlayerViewModel: не удалось загрузить тексты: $friendlyError", error)
                 _uiState.update {
@@ -615,7 +629,8 @@ class PlayerViewModel @Inject constructor(
                 isLyricsLoading = true,
             )
         }
-        viewModelScope.launch { loadLyrics(track) }
+        manualLyricsJob?.cancel()
+        manualLyricsJob = viewModelScope.launch { loadLyrics(track) }
     }
 
     fun setLyricsProvider(mode: String?) {
@@ -630,7 +645,8 @@ class PlayerViewModel @Inject constructor(
                 isLyricsLoading = true,
             )
         }
-        viewModelScope.launch { loadLyrics(track) }
+        manualLyricsJob?.cancel()
+        manualLyricsJob = viewModelScope.launch { loadLyrics(track) }
     }
 
     fun toggleLyricsTranslation() {
@@ -670,7 +686,7 @@ class PlayerViewModel @Inject constructor(
                 lines = sourceLines.map { it.text },
                 targetLanguage = target,
             )
-            if (texts == null) {
+            if (texts == null || !isActiveTrack(track.id)) {
                 _uiState.update { it.copy(isLyricsTranslationLoading = false) }
                 return@launch
             }

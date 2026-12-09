@@ -330,9 +330,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 val playlistId = playlistRepository.createPlaylist(playlist.name)
-                playlist.tracks.forEach { track ->
-                    playlistRepository.addTrack(playlistId, track)
-                }
+                playlistRepository.addTracks(playlistId, playlist.tracks)
             }.rethrowCancellation()
                 .onSuccess {
                     _importState.value = PlaylistImportState.Idle

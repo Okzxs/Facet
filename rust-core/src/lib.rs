@@ -51,19 +51,6 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeDestr
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeReset(
-    _env: JNIEnv,
-    _class: JClass,
-    handle: jlong,
-) {
-    if handle != 0 {
-        unsafe {
-            (*((handle as usize) as *mut FacetAudioEngine)).reset();
-        }
-    }
-}
-
-#[no_mangle]
 pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeResetFilters(
     _env: JNIEnv,
     _class: JClass,
@@ -240,18 +227,6 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeProce
         byte_slice[b + 2] = le[2];
         byte_slice[b + 3] = le[3];
     }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeMeasuredLufs(
-    _env: JNIEnv,
-    _class: JClass,
-    handle: jlong,
-) -> jfloat {
-    if handle == 0 {
-        return DEFAULT_TARGET_LUFS;
-    }
-    unsafe { (*((handle as usize) as *mut FacetAudioEngine)).measured_lufs() }
 }
 
 fn read_jstring(env: &mut JNIEnv, input: &JString) -> String {

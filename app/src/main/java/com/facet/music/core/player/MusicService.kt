@@ -103,6 +103,7 @@ class MusicService : MediaSessionService() {
     private var widgetTicker: Job? = null
     private var widgetArtworkJob: Job? = null
     private var widgetLikedJob: Job? = null
+    private var settingsCollectorJob: Job? = null
     private var widgetLikedTrackId: String? = null
     private var widgetArtworkTrackId: String? = null
     private var widgetFrameManager: android.appwidget.AppWidgetManager? = null
@@ -278,17 +279,21 @@ class MusicService : MediaSessionService() {
         playerDspMap[player] = primaryLoudness
 
         var lastSkipSilence: Boolean? = null
-        scope.launch {
+        settingsCollectorJob?.cancel()
+        settingsCollectorJob = scope.launch {
             settingsRepository.settings.collect { settings ->
                 val eqBands = resolveEqBands(settings.equalizerPreset, settings.equalizerCustomBands)
-                playerDspMap.values.forEach { dsp ->
-                    dsp.setEnabled(settings.loudnessNormalizationEnabled)
-                    dsp.setEqualizer(settings.equalizerEnabled, eqBands)
-                }
-                if (lastSkipSilence != settings.skipSilenceEnabled) {
+                val skipChanged = lastSkipSilence != settings.skipSilenceEnabled
+                if (skipChanged) {
                     lastSkipSilence = settings.skipSilenceEnabled
                     silenceSkipping.setEnabled(settings.skipSilenceEnabled)
-                    withContext(Dispatchers.Main) {
+                }
+                withContext(Dispatchers.Main.immediate) {
+                    playerDspMap.values.forEach { dsp ->
+                        dsp.setEnabled(settings.loudnessNormalizationEnabled)
+                        dsp.setEqualizer(settings.equalizerEnabled, eqBands)
+                    }
+                    if (skipChanged) {
                         exoPlayer?.let { p ->
                             if (p.skipSilenceEnabled != settings.skipSilenceEnabled) {
                                 p.skipSilenceEnabled = settings.skipSilenceEnabled
@@ -689,10 +694,11 @@ class MusicService : MediaSessionService() {
                 refreshWidgetFrameCache()
                 if (widgetFrameIds.isEmpty() || !widgetFrameScreenOn) continue
                 val state = withContext(Dispatchers.Main.immediate) {
-                    if (!player.isPlaying) {
+                    val active = exoPlayer
+                    if (active == null || !active.isPlaying) {
                         null
                     } else {
-                        player.currentPosition.coerceAtLeast(0L) to playerDuration(player, null)
+                        active.currentPosition.coerceAtLeast(0L) to playerDuration(active, null)
                     }
                 } ?: break
                 val current = widgetSnapshot
@@ -760,6 +766,8 @@ class MusicService : MediaSessionService() {
         widgetArtworkJob = null
         widgetLikedJob?.cancel()
         widgetLikedJob = null
+        settingsCollectorJob?.cancel()
+        settingsCollectorJob = null
         runCatching { unregisterReceiver(widgetCommandReceiver) }
         standbyPlayer?.release()
         standbyPlayer = null
@@ -773,8 +781,8 @@ class MusicService : MediaSessionService() {
 
     private companion object {
         const val PREVIOUS_REWIND_MS = 15_000L
-        const val WIDGET_TICK_MS = 50L
-        const val FULL_SYNC_TICKS = 200
+        const val WIDGET_TICK_MS = 250L
+        const val FULL_SYNC_TICKS = 40
         const val FRAME_CACHE_MS = 1_000L
 
         val SAFE_CONTROLLER_COMMANDS: Player.Commands = Player.Commands.Builder()

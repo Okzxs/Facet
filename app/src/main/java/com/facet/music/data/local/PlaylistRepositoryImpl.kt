@@ -31,20 +31,25 @@ class PlaylistRepositoryImpl @Inject constructor(
         dao.insertPlaylist(PlaylistEntity(name = name.trim()))
 
     override suspend fun addTrack(playlistId: Long, track: Track) {
-        dao.insertTrack(
-            PlaylistTrackEntity(
-                playlistId = playlistId,
-                trackId = track.id,
-                title = track.title,
-                artist = track.artist,
-                artworkUrl = track.artworkUrl,
-                durationMs = track.durationMs,
-                source = track.source.name,
-                transcodingUrl = track.transcodingUrl,
-                artistUrl = track.artistUrl,
-            ),
-        )
+        dao.insertTrack(track.toPlaylistEntity(playlistId))
     }
+
+    override suspend fun addTracks(playlistId: Long, tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        dao.insertTracks(tracks.map { it.toPlaylistEntity(playlistId) })
+    }
+
+    private fun Track.toPlaylistEntity(playlistId: Long) = PlaylistTrackEntity(
+        playlistId = playlistId,
+        trackId = id,
+        title = title,
+        artist = artist,
+        artworkUrl = artworkUrl,
+        durationMs = durationMs,
+        source = source.name,
+        transcodingUrl = transcodingUrl,
+        artistUrl = artistUrl,
+    )
 
     override suspend fun removeTrack(playlistId: Long, trackId: String) {
         dao.deleteTrack(playlistId, trackId)

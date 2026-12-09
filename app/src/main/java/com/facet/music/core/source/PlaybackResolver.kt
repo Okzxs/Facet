@@ -50,7 +50,7 @@ class PlaybackResolver @Inject constructor(
 
     private val cache = ConcurrentHashMap<String, CachedStream>()
     private val knownTracks = ConcurrentHashMap<String, Track>()
-    private val inFlight = mutableMapOf<String, Deferred<Result<ResolvedStream>>>()
+    private val inFlight = ConcurrentHashMap<String, Deferred<Result<ResolvedStream>>>()
     private val flightMutex = Mutex()
 
     private val _activeTrackId = MutableStateFlow<String?>(null)
@@ -76,13 +76,14 @@ class PlaybackResolver @Inject constructor(
 
     fun invalidate(trackId: String) {
         cache.remove(trackId)
-        inFlight.clear()
+        inFlight.remove(flightKey(trackId, false))
+        inFlight.remove(flightKey(trackId, true))
     }
 
     fun invalidateHard(trackId: String) {
         cache.remove(trackId)
-        inFlight.clear()
-        cache.clear()
+        inFlight.remove(flightKey(trackId, false))?.cancel()
+        inFlight.remove(flightKey(trackId, true))?.cancel()
     }
 
     fun isKnownTrack(trackId: String): Boolean = knownTracks.containsKey(trackId)

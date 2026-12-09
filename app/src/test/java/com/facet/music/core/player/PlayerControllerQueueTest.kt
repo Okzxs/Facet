@@ -89,6 +89,15 @@ class PlayerControllerQueueTest {
             val index = firstArg<Int>()
             if (index in items.indices) items = items.filterIndexed { i, _ -> i != index }
         }
+        every { player.removeMediaItems(any(), any()) } answers {
+            val from = firstArg<Int>()
+            val to = secondArg<Int>()
+            require(from in 0..to) { "invalid range $from..$to" }
+            val clampedTo = to.coerceAtMost(items.size)
+            if (from < clampedTo) {
+                items = items.filterIndexed { i, _ -> i !in from until clampedTo }
+            }
+        }
         every { player.moveMediaItem(any(), any()) } answers {
             val from = firstArg<Int>()
             val to = secondArg<Int>()
@@ -541,6 +550,23 @@ class PlayerControllerQueueTest {
         clock += 10 * 60_000L
         controller.resumeAfterFocusLoss()
         verify(exactly = 1) { player.play() }
+    }
+
+    @Test
+    fun `replaceUpcoming removes tail using exclusive end index past queue midpoint`() = runTest {
+        val six = (0..5).map { track("t$it") }
+        controller.setQueueAndPlay(six, startIndex = 4)
+        advanceUntilIdle()
+
+        controller.replaceUpcoming(listOf(track("t6"), track("t7")))
+        advanceUntilIdle()
+
+        verify(exactly = 1) { player.removeMediaItems(5, 6) }
+        assertEquals(
+            listOf("t0", "t1", "t2", "t3", "t4", "t6", "t7"),
+            controller.state.value.queue.map { it.id },
+        )
+        assertEquals(7, items.size)
     }
 
     private fun track(id: String) = Track(

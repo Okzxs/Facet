@@ -16,6 +16,10 @@ interface PlaylistRepository {
 
     suspend fun addTrack(playlistId: Long, track: Track)
 
+    suspend fun addTracks(playlistId: Long, tracks: List<Track>) {
+        tracks.forEach { addTrack(playlistId, it) }
+    }
+
     suspend fun removeTrack(playlistId: Long, trackId: String)
 
     suspend fun deletePlaylist(playlistId: Long)

@@ -84,7 +84,6 @@ import com.facet.music.feature.player.PlayerMorphArtOverlay
 import com.facet.music.feature.player.PlayerSheetAnchor
 import com.facet.music.feature.player.SpotifyInHardEasing
 import com.facet.music.feature.player.YandexSheetEasing
-import com.facet.music.feature.player.PlayerSwipeState
 import com.facet.music.feature.player.PlayerViewModel
 import com.facet.music.feature.player.PlayerScreen
 import com.facet.music.feature.player.registerHeroPlayerArt
@@ -211,7 +210,6 @@ fun AppNavGraph(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val playerSwipe = remember { PlayerSwipeState(scope) }
     val facetStyle = LocalFacetStyle.current
     val transitionStyle = facetStyle.transitionStyle
     val playerSheetState = rememberPlayerSheetState(
@@ -617,8 +615,6 @@ fun AppNavGraph(
                     },
                     viewModel = playerViewModel,
                     coverModifier = Modifier.registerHeroPlayerArt(playerDock, corner = 24.dp),
-                    swipeState = playerSwipe,
-                    swipeEnabled = false,
                     sheetMode = true,
                     sheetExpandProgress = { playerSheetState.expandProgress },
                     onDragDownAllowedChange = { canSheetDragDown = it },
@@ -665,8 +661,6 @@ fun AppNavGraph(
         }
     }
 }
-
-private const val PlayerCoverSharedKey = "player-cover"
 
 private fun NavBackStackEntry.tabIndex(items: List<BottomNavItem>): Int =
     items.indexOfFirst { item ->

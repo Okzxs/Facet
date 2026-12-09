@@ -178,10 +178,15 @@ class PlaybackSessionCoordinator @Inject constructor(
     }
 
     private suspend fun replaceWaveQueue() {
+        val origin = playerController.state.value.queueOrigin
+        if (origin != QueueOrigin.WAVE && origin != QueueOrigin.WAVE_FROM_TRACK) return
         if (waveRefillJob?.isActive == true) return
         waveRefillJob = scope.launch {
             waveRepository.nextBatch(size = WAVE_REFILL_BATCH).onSuccess { batch ->
-                if (batch.tracks.isNotEmpty()) {
+                val latestOrigin = playerController.state.value.queueOrigin
+                if (batch.tracks.isNotEmpty() &&
+                    (latestOrigin == QueueOrigin.WAVE || latestOrigin == QueueOrigin.WAVE_FROM_TRACK)
+                ) {
                     playerController.replaceUpcoming(batch.tracks)
                 }
             }
@@ -189,6 +194,9 @@ class PlaybackSessionCoordinator @Inject constructor(
     }
 
     private fun maybeRefillWave(state: PlayerState) {
+        if (state.queueOrigin != QueueOrigin.WAVE && state.queueOrigin != QueueOrigin.WAVE_FROM_TRACK) {
+            return
+        }
         val session = waveRepository.activeSession.value ?: return
         if (session.isTerminated) return
         if (state.currentTrack == null || state.queue.isEmpty()) return
@@ -202,7 +210,10 @@ class PlaybackSessionCoordinator @Inject constructor(
                 val batch = result.getOrNull()
                 if (batch != null && batch.tracks.isNotEmpty()) {
                     val active = waveRepository.activeSession.value
-                    if (active?.sessionId == batch.session.sessionId) {
+                    val latestOrigin = playerController.state.value.queueOrigin
+                    if (active?.sessionId == batch.session.sessionId &&
+                        (latestOrigin == QueueOrigin.WAVE || latestOrigin == QueueOrigin.WAVE_FROM_TRACK)
+                    ) {
                         playerController.appendToQueue(batch.tracks)
                     }
                     return@launch

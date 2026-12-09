@@ -16,9 +16,6 @@ object RustAudioDsp {
     external fun nativeDestroy(handle: Long)
 
     @JvmStatic
-    external fun nativeReset(handle: Long)
-
-    @JvmStatic
     external fun nativeResetFilters(handle: Long)
 
     @JvmStatic
@@ -41,7 +38,4 @@ object RustAudioDsp {
 
     @JvmStatic
     external fun nativeProcessFloat(handle: Long, buffer: ByteBuffer, offset: Int, length: Int)
-
-    @JvmStatic
-    external fun nativeMeasuredLufs(handle: Long): Float
 }

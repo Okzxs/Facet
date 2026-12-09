@@ -7,7 +7,8 @@ import com.facet.music.data.repository.LyricsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.Response
@@ -38,16 +39,35 @@ class LyricsRepositoryImpl @Inject constructor(
             val providers = if (preferredProvider == "LRCLIB") {
                 emptyList()
             } else {
-                coroutineScope {
+                supervisorScope {
                     buildList {
                         if (preferredProvider == null || preferredProvider == "BetterLyrics") {
-                            add(async { "BetterLyrics" to betterLyrics.lookup(cleanQuery.title, cleanQuery.artist, durationMs) })
+                            add(
+                                async {
+                                    withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                                        "BetterLyrics" to betterLyrics.lookup(
+                                            cleanQuery.title,
+                                            cleanQuery.artist,
+                                            durationMs,
+                                        )
+                                    }
+                                },
+                            )
                         }
                         if (preferredProvider == null || preferredProvider == "LyricsPlus") {
-                            add(async { "LyricsPlus" to lyricsPlus.lookup(cleanQuery.title, cleanQuery.artist, durationMs) })
+                            add(
+                                async {
+                                    withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                                        "LyricsPlus" to lyricsPlus.lookup(
+                                            cleanQuery.title,
+                                            cleanQuery.artist,
+                                            durationMs,
+                                        )
+                                    }
+                                },
+                            )
                         }
-                    }.map { job -> withTimeoutOrNull(PROVIDER_TIMEOUT_MS) { job.await() } }
-                        .mapNotNull { it }
+                    }.awaitAll().filterNotNull()
                 }
             }
             val providerLines = providers.filter { !it.second.isNullOrEmpty() }

@@ -224,43 +224,52 @@ class PlaylistImportServiceImpl @Inject constructor(
             }
         }
 
-    private suspend fun loadYouTubeProfile(channelUrl: String): ProfileImportResult =
-        runCatching {
-            val service = ServiceList.YouTube
-            val channel = ChannelInfo.getInfo(service, channelUrl)
-            val tab = channel.tabs.firstOrNull { handler ->
-                handler.contentFilters.any { it.contains("playlist", ignoreCase = true) }
-            } ?: channel.tabs.firstOrNull()
-                ?: return@runCatching ProfileImportResult.Failure(
-                    ImportError.EMPTY_PLAYLIST,
-                    NO_PUBLIC_PLAYLISTS,
-                )
-            val extractor = service.getChannelTabExtractor(tab)
-            extractor.fetchPage()
-            val playlists = extractor.initialPage.items
-                .filterIsInstance<PlaylistInfoItem>()
-                .map { item ->
-                    ProfilePlaylist(
-                        service = ImportService.YOUTUBE,
-                        id = item.url,
-                        url = item.url,
-                        name = item.name,
-                        coverUrl = item.thumbnails.lastOrNull()?.url,
-                        trackCount = item.streamCount.toInt(),
-                    )
-                }
-            if (playlists.isEmpty()) {
-                ProfileImportResult.Failure(ImportError.EMPTY_PLAYLIST, NO_PUBLIC_PLAYLISTS)
-            } else {
-                ProfileImportResult.Success(playlists)
+    private suspend fun loadYouTubeProfile(channelUrl: String): ProfileImportResult = try {
+        withTimeout(NEWPIPE_TIMEOUT_MS) {
+            newPipeDownloader.withCancellation {
+                runCatching {
+                    val service = ServiceList.YouTube
+                    val channel = ChannelInfo.getInfo(service, channelUrl)
+                    val tab = channel.tabs.firstOrNull { handler ->
+                        handler.contentFilters.any { it.contains("playlist", ignoreCase = true) }
+                    } ?: channel.tabs.firstOrNull()
+                        ?: return@runCatching ProfileImportResult.Failure(
+                            ImportError.EMPTY_PLAYLIST,
+                            NO_PUBLIC_PLAYLISTS,
+                        )
+                    val extractor = service.getChannelTabExtractor(tab)
+                    extractor.fetchPage()
+                    val playlists = extractor.initialPage.items
+                        .filterIsInstance<PlaylistInfoItem>()
+                        .map { item ->
+                            ProfilePlaylist(
+                                service = ImportService.YOUTUBE,
+                                id = item.url,
+                                url = item.url,
+                                name = item.name,
+                                coverUrl = item.thumbnails.lastOrNull()?.url,
+                                trackCount = item.streamCount.toInt(),
+                            )
+                        }
+                    if (playlists.isEmpty()) {
+                        ProfileImportResult.Failure(ImportError.EMPTY_PLAYLIST, NO_PUBLIC_PLAYLISTS)
+                    } else {
+                        ProfileImportResult.Success(playlists)
+                    }
+                }.rethrowCancellation()
+                    .getOrElse { error ->
+                        ProfileImportResult.Failure(
+                            ImportError.NETWORK,
+                            error.message ?: "Не удалось загрузить канал YouTube",
+                        )
+                    }
             }
-        }.rethrowCancellation()
-            .getOrElse { error ->
-                ProfileImportResult.Failure(
-                    ImportError.NETWORK,
-                    error.message ?: "Не удалось загрузить канал YouTube",
-                )
-            }
+        }
+    } catch (e: TimeoutCancellationException) {
+        ProfileImportResult.Failure(ImportError.NETWORK, "Импорт занял слишком много времени")
+    } catch (e: CancellationException) {
+        throw e
+    }
 
     private suspend fun loadSpotifyProfile(userId: String): ProfileImportResult {
         if (!spotifyProvider.isConfigured()) {
@@ -294,50 +303,60 @@ class PlaylistImportServiceImpl @Inject constructor(
         )
     }
 
-    private suspend fun loadSoundCloudProfile(profileUrl: String): ProfileImportResult =
-        runCatching {
-            val service = ServiceList.SoundCloud
-            val handler = service.channelLHFactory.fromUrl(profileUrl)
-            val extractor = service.getChannelExtractor(handler)
-            extractor.fetchPage()
+    private suspend fun loadSoundCloudProfile(profileUrl: String): ProfileImportResult = try {
+        withTimeout(NEWPIPE_TIMEOUT_MS) {
+            newPipeDownloader.withCancellation {
+                runCatching {
+                    val service = ServiceList.SoundCloud
+                    val handler = service.channelLHFactory.fromUrl(profileUrl)
+                    val extractor = service.getChannelExtractor(handler)
+                    extractor.fetchPage()
 
-            val found = LinkedHashMap<String, ProfilePlaylist>()
-            for (tab in extractor.tabs) {
-                val tabExtractor = runCatching {
-                    service.getChannelTabExtractor(tab)
-                }.getOrNull() ?: continue
-                tabExtractor.fetchPage()
-                var page = tabExtractor.initialPage
-                var pages = 0
-                while (true) {
-                    page.items.filterIsInstance<PlaylistInfoItem>().forEach { item ->
-                        if (item.url.isNotBlank() && item.name.isNotBlank()) {
-                            found.putIfAbsent(
-                                item.url,
-                                ProfilePlaylist(
-                                    service = ImportService.SOUNDCLOUD,
-                                    id = item.url,
-                                    url = item.url,
-                                    name = item.name,
-                                    coverUrl = item.thumbnails.lastOrNull()?.url,
-                                    trackCount = item.streamCount.coerceAtLeast(0L).toInt(),
-                                ),
-                            )
+                    val found = LinkedHashMap<String, ProfilePlaylist>()
+                    for (tab in extractor.tabs) {
+                        val tabExtractor = runCatching {
+                            service.getChannelTabExtractor(tab)
+                        }.getOrNull() ?: continue
+                        tabExtractor.fetchPage()
+                        var page = tabExtractor.initialPage
+                        var pages = 1
+                        while (true) {
+                            page.items.filterIsInstance<PlaylistInfoItem>().forEach { item ->
+                                if (item.url.isNotBlank() && item.name.isNotBlank()) {
+                                    found.putIfAbsent(
+                                        item.url,
+                                        ProfilePlaylist(
+                                            service = ImportService.SOUNDCLOUD,
+                                            id = item.url,
+                                            url = item.url,
+                                            name = item.name,
+                                            coverUrl = item.thumbnails.lastOrNull()?.url,
+                                            trackCount = item.streamCount.coerceAtLeast(0L).toInt(),
+                                        ),
+                                    )
+                                }
+                            }
+                            if (!page.hasNextPage() || pages >= MAX_NEWPIPE_PAGES) break
+                            page = tabExtractor.getPage(page.nextPage)
+                            pages++
                         }
                     }
-                    if (!page.hasNextPage() || pages++ >= MAX_NEWPIPE_PAGES) break
-                    page = tabExtractor.getPage(page.nextPage)
-                }
+                    if (found.isEmpty()) {
+                        ProfileImportResult.Failure(ImportError.EMPTY_PLAYLIST, NO_PUBLIC_PLAYLISTS)
+                    } else {
+                        ProfileImportResult.Success(found.values.toList())
+                    }
+                }.rethrowCancellation()
+                    .getOrElse { error ->
+                        ProfileImportResult.Failure(ImportError.NETWORK, error.message.orEmpty())
+                    }
             }
-            if (found.isEmpty()) {
-                ProfileImportResult.Failure(ImportError.EMPTY_PLAYLIST, NO_PUBLIC_PLAYLISTS)
-            } else {
-                ProfileImportResult.Success(found.values.toList())
-            }
-        }.rethrowCancellation()
-            .getOrElse { error ->
-                ProfileImportResult.Failure(ImportError.NETWORK, error.message.orEmpty())
-            }
+        }
+    } catch (e: TimeoutCancellationException) {
+        ProfileImportResult.Failure(ImportError.NETWORK, "Импорт занял слишком много времени")
+    } catch (e: CancellationException) {
+        throw e
+    }
 
     private companion object {
         const val TAG = "PlaylistImportService"

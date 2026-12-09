@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -44,7 +43,6 @@ class AnalyticsTracker @Inject constructor(
     @ApplicationContext context: Context,
     @ApiClient private val client: OkHttpClient,
     private val settingsRepository: SettingsRepository,
-    private val json: Json,
 ) {
 
     private val tag = "Analytics"
@@ -67,7 +65,11 @@ class AnalyticsTracker @Inject constructor(
             settingsRepository.settings.collect { settings ->
                 enabled = settings.analyticsEnabled
                 if (!enabled) {
-                    queueMutex.withLock { queue.clear() }
+                    queueMutex.withLock {
+                        queue.clear()
+                        flushJob?.cancel()
+                        flushJob = null
+                    }
                 }
             }
         }
@@ -88,26 +90,23 @@ class AnalyticsTracker @Inject constructor(
             val shouldFlush = queueMutex.withLock {
                 if (queue.size >= MAX_QUEUE) queue.removeFirst()
                 queue.addLast(event)
-                queue.size >= BATCH_SIZE
+                val ready = queue.size >= BATCH_SIZE
+                if (!ready && flushJob?.isActive != true) {
+                    flushJob = scope.launch {
+                        delay(FLUSH_DELAY_MS)
+                        flush()
+                    }
+                }
+                ready
             }
             if (shouldFlush) {
                 flush()
-            } else {
-                scheduleFlush()
             }
         }
     }
 
     fun flushAsync() {
         scope.launch { flush() }
-    }
-
-    private fun scheduleFlush() {
-        if (flushJob?.isActive == true) return
-        flushJob = scope.launch {
-            delay(FLUSH_DELAY_MS)
-            flush()
-        }
     }
 
     private suspend fun flush() {

@@ -24,6 +24,7 @@ class CrossfadeEngine(
     private val setPlayerGain: (player: ExoPlayer, gain: Float, rampMs: Float) -> Unit = { p, g, _ ->
         runCatching { p.volume = g }
     },
+    private val elapsedMs: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
 
     private enum class Phase { IDLE, ARMED, FADING }
@@ -67,6 +68,8 @@ class CrossfadeEngine(
             startWatching()
         }
     }
+
+    internal fun tickNow() = tick()
 
     private fun tick() {
         val fadeMs = fadeDurationMs()
@@ -163,7 +166,7 @@ class CrossfadeEngine(
         if (readyState == Player.STATE_BUFFERING && remaining > FORCE_START_MS) return
 
         activeFadeMs = remaining.coerceIn(MIN_EFFECTIVE_FADE_MS, fadeMs.toLong())
-        fadeStartedAtMs = SystemClock.elapsedRealtime()
+        fadeStartedAtMs = elapsedMs()
         runCatching {
             setPlayerGain(into, 0f, 0f)
             into.volume = if (RustAudioDsp.isAvailable) 1f else 0f
@@ -193,7 +196,7 @@ class CrossfadeEngine(
             return
         }
 
-        val elapsed = (SystemClock.elapsedRealtime() - fadeStartedAtMs).coerceAtLeast(0L)
+        val elapsed = (elapsedMs() - fadeStartedAtMs).coerceAtLeast(0L)
         val progress = (elapsed.toFloat() / activeFadeMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
         val gains = PlaybackAudioConfig.equalPowerGains(progress)
         runCatching {

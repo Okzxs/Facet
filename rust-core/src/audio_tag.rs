@@ -282,3 +282,85 @@ pub fn analyze_and_tag_file(
     tag.save_to_path(path, WriteOptions::default()).ok()?;
     Some(analysis)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lofty::prelude::{Accessor, TaggedFileExt};
+    use std::fs;
+    use std::io::Write;
+
+    fn write_pulsed_wav(path: &Path, sample_rate: u32, seconds: u32, bpm: f32) {
+        let channels: u16 = 2;
+        let bits_per_sample: u16 = 16;
+        let num_frames = (sample_rate * seconds) as usize;
+        let data_bytes = (num_frames * channels as usize * 2) as u32;
+        let mut buf = Vec::with_capacity(44 + data_bytes as usize);
+        buf.extend_from_slice(b"RIFF");
+        buf.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        buf.extend_from_slice(b"WAVE");
+        buf.extend_from_slice(b"fmt ");
+        buf.extend_from_slice(&16u32.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&channels.to_le_bytes());
+        buf.extend_from_slice(&sample_rate.to_le_bytes());
+        let byte_rate = sample_rate * channels as u32 * (bits_per_sample as u32 / 8);
+        buf.extend_from_slice(&byte_rate.to_le_bytes());
+        let block_align = channels * (bits_per_sample / 8);
+        buf.extend_from_slice(&block_align.to_le_bytes());
+        buf.extend_from_slice(&bits_per_sample.to_le_bytes());
+        buf.extend_from_slice(b"data");
+        buf.extend_from_slice(&data_bytes.to_le_bytes());
+
+        let beat_period = 60.0 / bpm as f64;
+        for i in 0..num_frames {
+            let t = i as f64 / sample_rate as f64;
+            let phase_in_beat = t % beat_period;
+            let env = if phase_in_beat < 0.06 {
+                (-phase_in_beat * 28.0).exp()
+            } else {
+                0.02
+            };
+            let sample = (env * (2.0 * std::f64::consts::PI * 220.0 * t).sin() * 0.75 * 32767.0)
+                .clamp(-32767.0, 32767.0) as i16;
+            buf.extend_from_slice(&sample.to_le_bytes());
+            buf.extend_from_slice(&sample.to_le_bytes());
+        }
+
+        let mut file = fs::File::create(path).unwrap();
+        file.write_all(&buf).unwrap();
+    }
+
+    #[test]
+    fn analyzes_and_tags_real_wav_fixture() {
+        let mut path = std::env::temp_dir();
+        path.push(format!("facet_audio_tag_test_{}.wav", std::process::id()));
+        write_pulsed_wav(&path, 44_100, 6, 120.0);
+
+        let direct = analyze_audio_file(&path).expect("analyze_audio_file returned None");
+        assert!(direct.track_peak > 0.2 && direct.track_peak < 0.9);
+        assert!(
+            direct.bpm >= 115.0 && direct.bpm <= 125.0,
+            "expected ~120 BPM, got {}",
+            direct.bpm
+        );
+
+        let result = analyze_and_tag_file(&path, "Pulse Track", "Facet Tester", None, "image/jpeg");
+        assert!(result.is_some(), "analyze_and_tag_file returned None");
+        let analysis = result.unwrap();
+        assert!(analysis.replay_gain_db.is_finite());
+        assert!(analysis.track_peak > 0.2 && analysis.track_peak <= 1.0);
+        assert!(
+            analysis.bpm >= 115.0 && analysis.bpm <= 125.0,
+            "expected ~120 BPM, got {}",
+            analysis.bpm
+        );
+
+        let tagged = Probe::open(&path).unwrap().read().unwrap();
+        let tag = tagged.primary_tag().expect("primary tag missing");
+        assert_eq!(tag.title().as_deref(), Some("Pulse Track"));
+        assert_eq!(tag.artist().as_deref(), Some("Facet Tester"));
+
+        let _ = fs::remove_file(&path);
+    }
+}

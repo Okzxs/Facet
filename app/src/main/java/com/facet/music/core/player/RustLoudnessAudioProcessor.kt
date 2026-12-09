@@ -57,12 +57,6 @@ class RustLoudnessAudioProcessor(
         }
     }
 
-    fun measuredLufs(): Float {
-        val handle = nativeHandle
-        if (handle == 0L || !RustAudioDsp.isAvailable) return targetLufs
-        return RustAudioDsp.nativeMeasuredLufs(handle)
-    }
-
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         val supported = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT ||
             inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT

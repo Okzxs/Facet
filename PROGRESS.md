@@ -1,8 +1,16 @@
 # PROGRESS.md — История разработки
 
-## Последнее обновление: 09.12.2026 (сессия 114, ветка `v2-redesign`)
+## Последнее обновление: 09.12.2026 (сессия 115, ветка `v2-redesign`)
 
 ---
+
+## Ветка `v2-redesign`: исправлены все 17 находок аудита (плеер, Волна, кэш, настройки, мёртвый код, тесты) (09.12.2026)
+
+- **Плеер, кроссфейд, резолвер и виджет (`PlayerController.kt`, `MusicService.kt`, `PlaybackResolver.kt`, `CrossfadeEngine.kt`).** Починен конечный индекс в `PlayerController.replaceUpcoming` (`player.mediaItemCount` вместо длины); подписка на настройки в `MusicService` теперь отменяется в `onDestroy()` и работает с `playerDspMap` на Main-потоке; `PlaybackResolver.inFlight` переведён на `ConcurrentHashMap` с точечной инвалидацией без `cache.clear()`; тикер виджета читает актуальный `exoPlayer` после кроссфейда и обновляется с шагом 250 мс (`FULL_SYNC_TICKS = 40`).
+- **«Моя волна» и канонический слой (`PlaybackSessionCoordinator.kt`, `PlayerViewModel.kt`, `CanonicalTrackRepositoryImpl.kt`, `WaveEngine.kt`).** Добор Волны, пересборка очереди и дизлайк-чистка теперь строго привязаны к `QueueOrigin.WAVE`/`WAVE_FROM_TRACK` и не затрагивают обычные плейлисты после рестарта; в `CanonicalTrackRepositoryImpl.refreshCanonical` заменён `maxWithOrNull` на `minWithOrNull` под убывающий компаратор; в `WaveEngine.select` предвычисляются множества истории и веса семян (O(N+M) вместо O(N×M)).
+- **Скачивание, Spotify PKCE, тексты и импорт (`DownloadManager.kt`, `SpotifyPkce.kt`, `PlayerViewModel.kt`, `LyricsRepositoryImpl.kt`, `PlaylistImportService.kt`).** Убрана ветка `WorkInfo.State.SUCCEEDED -> Downloaded`, из-за которой удалённый трек застревал в статусе «Скачано»; `SpotifyPkce` переведён на `SecureRandom`; убран дублирующий запрос текстов в `playTrackWithQueue()` и добавлена проверка активного `track.id` после сетевых ответов и перевода; таймаут провайдеров текстов перенесён внутрь `async` под `supervisorScope`; профили YouTube/SoundCloud при импорте получили `withTimeout` и `newPipeDownloader.withCancellation`.
+- **Настройки, пакетные операции и чистка мёртвого кода (`SettingsRepositoryImpl.kt`, `HomeViewModel.kt`, `PlaylistDao.kt`, `PlaylistRepositoryImpl.kt`, `LibraryViewModel.kt`, `AnalyticsTracker.kt`, `PlayerScreen.kt`, `AppNavGraph.kt`, `rust-core/`).** Все 30+ сеттеров `SettingsRepositoryImpl` переведены на единый helper `updateSetting` с `awaitLoaded()`; загрузка чартов и новинок в `HomeViewModel` распараллелена; импорт плейлиста переведён на пакетный `insertTracks`; `AnalyticsTracker.flushJob` перенесён под `queueMutex`. Удалены мёртвый `PlayerSwipeState.kt` и 140 строк свайп-обвязки в `PlayerScreen.kt`, неиспользуемые DI-поля/JNI-экспорты (`soundCloudRepository`, `json`, `resolveJob`, `measuredLufs`, `nativeReset`, `PlayerCoverSharedKey`).
+- **Тесты и проверка.** Добавлены тесты: `rust-core/src/audio_tag.rs` на реальном 120 BPM WAV-файле (в `symphonia` включена фича `wav`), `replaceUpcoming` за серединой очереди в `PlayerControllerQueueTest`, `CrossfadeEngineTest` (3 сценария). `cargo test` — **11/11 passed (0 warnings)**; `arm64-v8a` + `armeabi-v7a` пересобраны; `testDebugUnitTest` — **524/524 passed (0 failures, 1 skipped)**; `assembleDebug` — BUILD SUCCESSFUL (SHA-256 `a139bb7750f4fead8ff27573848d366da5efcc21a1bc67ab2d5c165da77a09f5`); live-установка и запуск на `SM-A266B` — 0 ошибок. Release локально не собирался.
 
 ## Ветка `v2-redesign`: Rust парсер LRC/ELRC/TTML + синтезатор слов, офлайн ReplayGain/BPM (`symphonia`) и запись тегов (`lofty`) + полный `/ponytail-audit` (09.12.2026)
 

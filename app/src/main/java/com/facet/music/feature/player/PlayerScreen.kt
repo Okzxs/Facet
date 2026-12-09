@@ -188,11 +188,7 @@ fun PlayerScreen(
     onArtistClick: (Track) -> Unit,
     viewModel: PlayerViewModel = hiltViewModel(),
     coverModifier: Modifier = Modifier,
-    foregroundModifier: Modifier = Modifier,
-    isClosing: Boolean = false,
-    swipeState: PlayerSwipeState,
     onCoverBoundsChanged: (Rect?) -> Unit = {},
-    swipeEnabled: Boolean = true,
     sheetMode: Boolean = false,
     sheetExpandProgress: () -> Float = { 1f },
     onDragDownAllowedChange: (Boolean) -> Unit = {},
@@ -413,48 +409,7 @@ fun PlayerScreen(
     val notePainter = rememberVectorPainter(Icons.Rounded.MusicNote)
     val placeholderPainter = remember(surfaceColor) { ColorPainter(surfaceColor) }
 
-    LaunchedEffect(Unit) {
-        swipeState.reset()
-    }
-
-    val controlIslandBounds = remember { BoundsHolder() }
-    val artworkBounds = remember { BoundsHolder() }
-    val lyricsListBounds = remember { BoundsHolder() }
     val lyricsListState = rememberLazyListState()
-
-    val coverSwipeModifier = Modifier.graphicsLayer {
-        val progress = if (swipeState.isDismissed) 0f else swipeState.progress
-        if (progress > 0f) {
-            val scale = 1f - 0.75f * progress
-            scaleX = scale
-            scaleY = scale
-            translationX = -swipeState.screenWidthPx * 0.35f * progress
-            translationY = swipeState.screenHeightPx * 0.4f * progress
-            clip = false
-        }
-    }
-
-    fun settlePlayer(velocity: Float = 0f) {
-        swipeState.settle(velocity)
-    }
-
-    fun dismissPlayer() {
-        if (swipeState.isDismissed) return
-        swipeState.dismiss()
-        onBack()
-    }
-
-    fun finishPlayerDrag(velocityY: Float = 0f) {
-        val height = swipeState.screenHeightPx
-        val threshold = dismissThresholdPx(height, density, appSettings.dismissSensitivity)
-        val fastDown = kotlin.math.abs(velocityY) >
-            closeVelocityPxS(appSettings.dismissSensitivity)
-        if (height > 0f && (swipeState.offsetPx > threshold || fastDown)) {
-            dismissPlayer()
-        } else {
-            settlePlayer(velocityY)
-        }
-    }
 
     val dragDownAllowed by remember(isLyricsMode, showQueueSheet) {
         derivedStateOf {
@@ -465,93 +420,10 @@ fun PlayerScreen(
         onDragDownAllowedChange(dragDownAllowed)
     }
 
-    val swipeToDismissModifier = if (!swipeEnabled || showQueueSheet || swipeState.isDismissed) {
-        Modifier
-    } else {
-        Modifier.pointerInput(Unit) {
-            awaitEachGesture {
-                val down = awaitFirstDown(
-                    requireUnconsumed = false,
-                    pass = PointerEventPass.Initial,
-                )
-                val island = controlIslandBounds.value
-                if (island != null && island.contains(down.position)) {
-                    return@awaitEachGesture
-                }
-                var dragStarted = false
-                var totalDy = 0f
-                val velocityTracker = VelocityTracker()
-
-                try {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.changedToUpIgnoreConsumed()) {
-                            if (dragStarted) change.consume()
-                            break
-                        }
-                        if (!change.pressed) break
-
-                        val dy = change.positionChange().y
-                        totalDy += dy
-                        if (dragStarted) {
-                            velocityTracker.addPosition(change.uptimeMillis, change.position)
-                        }
-
-                        if (!dragStarted) {
-                            if (abs(totalDy) < viewConfiguration.touchSlop) continue
-                            val inLyricsList =
-                                lyricsListBounds.value?.contains(down.position) == true
-                            val lyricsAtTop = !lyricsListState.canScrollBackward
-                            if (totalDy <= 0f || (isLyricsMode && inLyricsList && !lyricsAtTop)) {
-                                return@awaitEachGesture
-                            }
-                            dragStarted = true
-                            swipeState.beginDrag()
-                            swipeState.dragTo(totalDy)
-                        } else {
-                            swipeState.dragTo(swipeState.offsetPx + dy)
-                        }
-                        change.consume()
-                    }
-
-                    if (dragStarted) {
-                        finishPlayerDrag(velocityTracker.calculateVelocity().y)
-                    }
-                } finally {
-                    if (dragStarted && !swipeState.isDismissed) settlePlayer()
-                }
-            }
-        }
-    }
-
-    val panelModifier = foregroundModifier.then(
-        Modifier.graphicsLayer {
-            if (isClosing) {
-                translationY = swipeState.offsetPx
-                alpha = 1f - swipeState.progress
-            }
-        },
-    )
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onSizeChanged {
-                swipeState.onSizeChanged(it.width, it.height)
-            }
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-                translationY = swipeState.offsetPx
-                val progress = swipeState.progress
-                alpha = 1f - progress
-                val scale = 1f - 0.06f * progress
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin(0.5f, 1f)
-            }
-            .background(backgroundBrush)
-            .then(swipeToDismissModifier),
+            .background(backgroundBrush),
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -983,16 +855,14 @@ fun PlayerScreen(
                         nextArtist = playerState.queue.getOrNull(playerState.currentIndex + 1)?.artist,
                         onOpenQueue = { showQueueSheet = true },
                         onArtworkBoundsChanged = {
-                            artworkBounds.value = it
                             if (it != null) {
                                 heroArtBounds = it
                                 onCoverBoundsChanged(it)
                             }
                         },
-                        isDismissDragging = swipeState.isDragging,
                         onSeekToLine = { timeMs -> viewModel.seekToMs(timeMs) },
                         onRetryLyrics = { viewModel.loadLyricsIfNeeded(track) },
-                        onLyricsListBoundsChanged = { lyricsListBounds.value = it },
+                        onLyricsListBoundsChanged = {},
                         onSetLineTime = viewModel::setLineTime,
                         onToggleLike = { toggleLikeWithPermission() },
                         onToggleDislike = { viewModel.toggleDislike() },
@@ -1005,9 +875,7 @@ fun PlayerScreen(
                         } else {
                             ((0.02f - coverMorph.value) / 0.02f).coerceIn(0f, 1f)
                         },
-                        coverModifier = if (swipeState.isDragging) Modifier else coverModifier,
-                        coverSwipeModifier = coverSwipeModifier,
-                        panelModifier = panelModifier,
+                        coverModifier = coverModifier,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -1063,9 +931,7 @@ fun PlayerScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(panelModifier)
                             .padding(horizontal = 20.dp)
-                            .onGloballyPositioned { controlIslandBounds.value = it.boundsInRoot() }
                             .padding(top = 8.dp),
                     ) {
                         PlayerProgressSection(

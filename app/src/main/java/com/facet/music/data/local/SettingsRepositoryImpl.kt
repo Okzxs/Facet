@@ -206,6 +206,17 @@ class SettingsRepositoryImpl @Inject constructor(
 
     private suspend fun awaitLoaded() = loaded.await()
 
+    private suspend fun updateSetting(
+        write: android.content.SharedPreferences.Editor.() -> Unit,
+        transform: (AppSettings) -> AppSettings,
+    ) {
+        awaitLoaded()
+        withContext(Dispatchers.IO) {
+            prefs.edit().apply(write).apply()
+        }
+        _settings.update { transform(it ?: AppSettings()) }
+    }
+
     override suspend fun setDynamicCoverColors(enabled: Boolean) {
         awaitLoaded()
         withContext(Dispatchers.IO) {
@@ -365,6 +376,7 @@ class SettingsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setWaveMood(mood: WaveMood) {
+        awaitLoaded()
         withContext(Dispatchers.IO) {
             prefs.edit().putString(KEY_WAVE_MOOD, mood.name).apply()
         }
@@ -376,75 +388,73 @@ class SettingsRepositoryImpl @Inject constructor(
         } else {
             AppSettings.LANGUAGE_SYSTEM
         }
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_LYRICS_TRANSLATION_LANGUAGE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(lyricsTranslationLanguage = normalized) }
+        updateSetting(
+            write = { putString(KEY_LYRICS_TRANSLATION_LANGUAGE, normalized) },
+            transform = { it.copy(lyricsTranslationLanguage = normalized) },
+        )
     }
 
-    override suspend fun setEqualizerEnabled(enabled: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_EQUALIZER_ENABLED, enabled).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(equalizerEnabled = enabled) }
-    }
+    override suspend fun setEqualizerEnabled(enabled: Boolean) = updateSetting(
+        write = { putBoolean(KEY_EQUALIZER_ENABLED, enabled) },
+        transform = { it.copy(equalizerEnabled = enabled) },
+    )
 
     override suspend fun setEqualizerPreset(preset: String) {
         val normalized = preset.takeIf { it in EQUALIZER_PRESETS } ?: "FLAT"
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_EQUALIZER_PRESET, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(equalizerPreset = normalized) }
+        updateSetting(
+            write = { putString(KEY_EQUALIZER_PRESET, normalized) },
+            transform = { it.copy(equalizerPreset = normalized) },
+        )
     }
 
     override suspend fun setPaletteMode(mode: String) {
         val normalized = mode.takeIf { it in PALETTE_MODES } ?: "SIGNATURE"
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_PALETTE_MODE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(paletteMode = normalized) }
+        updateSetting(
+            write = { putString(KEY_PALETTE_MODE, normalized) },
+            transform = { it.copy(paletteMode = normalized) },
+        )
     }
 
     override suspend fun setAppTheme(theme: String) {
         val normalized = theme.takeIf { it in AppSettings.APP_THEMES } ?: "CLOUD"
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_APP_THEME, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(appTheme = normalized) }
+        updateSetting(
+            write = { putString(KEY_APP_THEME, normalized) },
+            transform = { it.copy(appTheme = normalized) },
+        )
     }
 
     override suspend fun setGlassLevel(level: String) {
         val normalized = level.takeIf { it in GLASS_LEVELS } ?: "OFF"
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_GLASS_LEVEL, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(glassLevel = normalized) }
+        updateSetting(
+            write = { putString(KEY_GLASS_LEVEL, normalized) },
+            transform = { it.copy(glassLevel = normalized) },
+        )
     }
 
     override suspend fun setGlassIntensity(intensity: Float) {
         val clamped = intensity.coerceIn(0.5f, 1.5f)
-        withContext(Dispatchers.IO) {
-            prefs.edit().putFloat(KEY_GLASS_INTENSITY, clamped).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(glassIntensity = clamped) }
+        updateSetting(
+            write = { putFloat(KEY_GLASS_INTENSITY, clamped) },
+            transform = { it.copy(glassIntensity = clamped) },
+        )
     }
 
     override suspend fun setContentDensity(density: String) {
         val normalized = density.takeIf { it in AppSettings.CONTENT_DENSITIES }
             ?: AppSettings.DENSITY_NORMAL
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_CONTENT_DENSITY, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(contentDensity = normalized) }
+        updateSetting(
+            write = { putString(KEY_CONTENT_DENSITY, normalized) },
+            transform = { it.copy(contentDensity = normalized) },
+        )
     }
 
     override suspend fun setTransitionStyle(style: String) {
         val normalized = style.takeIf { it in AppSettings.TRANSITION_STYLES }
             ?: AppSettings.TRANSITION_YANDEX
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_TRANSITION_STYLE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(transitionStyle = normalized) }
+        updateSetting(
+            write = { putString(KEY_TRANSITION_STYLE, normalized) },
+            transform = { it.copy(transitionStyle = normalized) },
+        )
     }
 
     override suspend fun applyAppearanceBatch(transform: (AppSettings) -> AppSettings) {
@@ -495,198 +505,180 @@ class SettingsRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun setSerifDisplay(enabled: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_SERIF_DISPLAY, enabled).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(serifDisplay = enabled) }
-    }
+    override suspend fun setSerifDisplay(enabled: Boolean) = updateSetting(
+        write = { putBoolean(KEY_SERIF_DISPLAY, enabled) },
+        transform = { it.copy(serifDisplay = enabled) },
+    )
 
-    override suspend fun setAmoledBlack(enabled: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_AMOLED_BLACK, enabled).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(amoledBlack = enabled) }
-    }
+    override suspend fun setAmoledBlack(enabled: Boolean) = updateSetting(
+        write = { putBoolean(KEY_AMOLED_BLACK, enabled) },
+        transform = { it.copy(amoledBlack = enabled) },
+    )
 
     override suspend fun setShapeStyle(style: String) {
         val normalized = style.takeIf { it in SHAPE_STYLES } ?: "DEFAULT"
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_SHAPE_STYLE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(shapeStyle = normalized) }
+        updateSetting(
+            write = { putString(KEY_SHAPE_STYLE, normalized) },
+            transform = { it.copy(shapeStyle = normalized) },
+        )
     }
 
     override suspend fun setTextScale(scale: Float) {
         val normalized = scale.coerceIn(0.85f, 1.3f)
-        withContext(Dispatchers.IO) {
-            prefs.edit().putFloat(KEY_TEXT_SCALE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(textScale = normalized) }
+        updateSetting(
+            write = { putFloat(KEY_TEXT_SCALE, normalized) },
+            transform = { it.copy(textScale = normalized) },
+        )
     }
 
     override suspend fun setDockStyle(style: String) {
         val normalized = style.takeIf { it in AppSettings.DOCK_STYLES }
             ?: AppSettings.DOCK_FLOATING
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_DOCK_STYLE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(dockStyle = normalized) }
+        updateSetting(
+            write = { putString(KEY_DOCK_STYLE, normalized) },
+            transform = { it.copy(dockStyle = normalized) },
+        )
     }
 
     override suspend fun setDockLabels(mode: String) {
         val normalized = mode.takeIf { it in AppSettings.DOCK_LABEL_MODES }
             ?: AppSettings.LABELS_ALWAYS
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_DOCK_LABELS, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(dockLabels = normalized) }
+        updateSetting(
+            write = { putString(KEY_DOCK_LABELS, normalized) },
+            transform = { it.copy(dockLabels = normalized) },
+        )
     }
 
     override suspend fun setTabOrder(order: List<String>) {
         val normalized = order.filter { it in AppSettings.DEFAULT_TAB_ORDER }.distinct()
             .ifEmpty { AppSettings.DEFAULT_TAB_ORDER }
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_TAB_ORDER, normalized.joinToString(",")).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(tabOrder = normalized) }
+        updateSetting(
+            write = { putString(KEY_TAB_ORDER, normalized.joinToString(",")) },
+            transform = { it.copy(tabOrder = normalized) },
+        )
     }
 
     override suspend fun setHiddenTabs(routes: Set<String>) {
         val normalized = routes.filter { it in AppSettings.DEFAULT_TAB_ORDER }.toSet()
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_HIDDEN_TABS, normalized.joinToString(",")).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(hiddenTabs = normalized) }
+        updateSetting(
+            write = { putString(KEY_HIDDEN_TABS, normalized.joinToString(",")) },
+            transform = { it.copy(hiddenTabs = normalized) },
+        )
     }
 
     override suspend fun setHomeSectionOrder(order: List<String>) {
         val normalized = order.filter { it in AppSettings.DEFAULT_HOME_SECTION_ORDER }
             .distinct()
             .ifEmpty { AppSettings.DEFAULT_HOME_SECTION_ORDER }
-        withContext(Dispatchers.IO) {
-            prefs.edit()
-                .putString(KEY_HOME_SECTION_ORDER, normalized.joinToString(","))
-                .apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(homeSectionOrder = normalized) }
+        updateSetting(
+            write = { putString(KEY_HOME_SECTION_ORDER, normalized.joinToString(",")) },
+            transform = { it.copy(homeSectionOrder = normalized) },
+        )
     }
 
     override suspend fun setHiddenHomeSections(sections: Set<String>) {
         val normalized = sections.filter { it in AppSettings.DEFAULT_HOME_SECTION_ORDER }.toSet()
-        withContext(Dispatchers.IO) {
-            prefs.edit()
-                .putString(KEY_HIDDEN_HOME_SECTIONS, normalized.joinToString(","))
-                .apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(hiddenHomeSections = normalized) }
+        updateSetting(
+            write = { putString(KEY_HIDDEN_HOME_SECTIONS, normalized.joinToString(",")) },
+            transform = { it.copy(hiddenHomeSections = normalized) },
+        )
     }
 
     override suspend fun setHomeHeroStyle(style: String) {
         val normalized = style.takeIf { it in AppSettings.HERO_STYLES }
             ?: AppSettings.HERO_EDITORIAL
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_HOME_HERO_STYLE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(homeHeroStyle = normalized) }
+        updateSetting(
+            write = { putString(KEY_HOME_HERO_STYLE, normalized) },
+            transform = { it.copy(homeHeroStyle = normalized) },
+        )
     }
 
-    override suspend fun setHomeShowWavePromo(enabled: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_HOME_WAVE_PROMO, enabled).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(homeShowWavePromo = enabled) }
-    }
+    override suspend fun setHomeShowWavePromo(enabled: Boolean) = updateSetting(
+        write = { putBoolean(KEY_HOME_WAVE_PROMO, enabled) },
+        transform = { it.copy(homeShowWavePromo = enabled) },
+    )
 
     override suspend fun setPlayerLayout(layout: String) {
         val normalized = layout.takeIf { it in AppSettings.PLAYER_LAYOUTS }
             ?: AppSettings.LAYOUT_ARTWORK
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_PLAYER_LAYOUT, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(playerLayout = normalized) }
+        updateSetting(
+            write = { putString(KEY_PLAYER_LAYOUT, normalized) },
+            transform = { it.copy(playerLayout = normalized) },
+        )
     }
 
     override suspend fun setCoverShape(shape: String) {
         val normalized = shape.takeIf { it in AppSettings.COVER_SHAPES }
             ?: AppSettings.COVER_AUTO
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_COVER_SHAPE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(coverShape = normalized) }
+        updateSetting(
+            write = { putString(KEY_COVER_SHAPE, normalized) },
+            transform = { it.copy(coverShape = normalized) },
+        )
     }
 
     override suspend fun setCoverSize(size: String) {
         val normalized = size.takeIf { it in AppSettings.COVER_SIZES }
             ?: AppSettings.COVER_LARGE
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_COVER_SIZE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(coverSize = normalized) }
+        updateSetting(
+            write = { putString(KEY_COVER_SIZE, normalized) },
+            transform = { it.copy(coverSize = normalized) },
+        )
     }
 
     override suspend fun setPlayerBackdrop(backdrop: String) {
         val normalized = backdrop.takeIf { it in AppSettings.PLAYER_BACKDROPS }
             ?: AppSettings.BACKDROP_COVER
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_PLAYER_BACKDROP, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(playerBackdrop = normalized) }
+        updateSetting(
+            write = { putString(KEY_PLAYER_BACKDROP, normalized) },
+            transform = { it.copy(playerBackdrop = normalized) },
+        )
     }
 
     override suspend fun setDismissSensitivity(sensitivity: String) {
         val normalized = sensitivity.takeIf { it in AppSettings.DISMISS_SENSITIVITIES }
             ?: AppSettings.SENSITIVITY_MEDIUM
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_DISMISS_SENSITIVITY, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(dismissSensitivity = normalized) }
+        updateSetting(
+            write = { putString(KEY_DISMISS_SENSITIVITY, normalized) },
+            transform = { it.copy(dismissSensitivity = normalized) },
+        )
     }
 
     override suspend fun setProgressStyle(style: String) {
         val normalized = style.takeIf { it in AppSettings.PROGRESS_STYLES }
             ?: AppSettings.PROGRESS_WAVE
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_PROGRESS_STYLE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(progressStyle = normalized) }
+        updateSetting(
+            write = { putString(KEY_PROGRESS_STYLE, normalized) },
+            transform = { it.copy(progressStyle = normalized) },
+        )
     }
 
-    override suspend fun setMiniPlayerClose(visible: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_MINI_CLOSE, visible).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(miniPlayerClose = visible) }
-    }
+    override suspend fun setMiniPlayerClose(visible: Boolean) = updateSetting(
+        write = { putBoolean(KEY_MINI_CLOSE, visible) },
+        transform = { it.copy(miniPlayerClose = visible) },
+    )
 
-    override suspend fun setMiniPlayerProgress(visible: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_MINI_PROGRESS, visible).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(miniPlayerProgress = visible) }
-    }
+    override suspend fun setMiniPlayerProgress(visible: Boolean) = updateSetting(
+        write = { putBoolean(KEY_MINI_PROGRESS, visible) },
+        transform = { it.copy(miniPlayerProgress = visible) },
+    )
 
     override suspend fun setLyricScale(scale: Float) {
         val normalized = scale.coerceIn(0.85f, 1.25f)
-        withContext(Dispatchers.IO) {
-            prefs.edit().putFloat(KEY_LYRIC_SCALE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(lyricScale = normalized) }
+        updateSetting(
+            write = { putFloat(KEY_LYRIC_SCALE, normalized) },
+            transform = { it.copy(lyricScale = normalized) },
+        )
     }
 
-    override suspend fun setLyricBold(enabled: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_LYRIC_BOLD, enabled).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(lyricBold = enabled) }
-    }
+    override suspend fun setLyricBold(enabled: Boolean) = updateSetting(
+        write = { putBoolean(KEY_LYRIC_BOLD, enabled) },
+        transform = { it.copy(lyricBold = enabled) },
+    )
 
-    override suspend fun setLyricBlur(enabled: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_LYRIC_BLUR, enabled).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(lyricBlur = enabled) }
-    }
+    override suspend fun setLyricBlur(enabled: Boolean) = updateSetting(
+        write = { putBoolean(KEY_LYRIC_BLUR, enabled) },
+        transform = { it.copy(lyricBlur = enabled) },
+    )
 
     override suspend fun setEqualizerCustomBands(bands: List<Float>) {
         val normalized = if (bands.size == AppSettings.DEFAULT_EQ_BANDS.size) {
@@ -694,66 +686,59 @@ class SettingsRepositoryImpl @Inject constructor(
         } else {
             AppSettings.DEFAULT_EQ_BANDS
         }
-        withContext(Dispatchers.IO) {
-            prefs.edit()
-                .putString(KEY_EQ_CUSTOM_BANDS, normalized.joinToString(","))
-                .apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(equalizerCustomBands = normalized) }
+        updateSetting(
+            write = { putString(KEY_EQ_CUSTOM_BANDS, normalized.joinToString(",")) },
+            transform = { it.copy(equalizerCustomBands = normalized) },
+        )
     }
 
     override suspend fun setLibraryPlaylistLayout(layout: String) {
         val normalized = layout.takeIf { it in AppSettings.LIBRARY_LAYOUTS }
             ?: AppSettings.LIBRARY_LIST
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_LIBRARY_PLAYLIST_LAYOUT, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(libraryPlaylistLayout = normalized) }
+        updateSetting(
+            write = { putString(KEY_LIBRARY_PLAYLIST_LAYOUT, normalized) },
+            transform = { it.copy(libraryPlaylistLayout = normalized) },
+        )
     }
 
     override suspend fun setPreferUncensored(enabled: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_PREFER_UNCENSORED, enabled).apply()
-        }
         CensorshipSettings.preferUncensored = enabled
-        _settings.update { (it ?: AppSettings()).copy(preferUncensored = enabled) }
+        updateSetting(
+            write = { putBoolean(KEY_PREFER_UNCENSORED, enabled) },
+            transform = { it.copy(preferUncensored = enabled) },
+        )
     }
 
     override suspend fun setFadeMs(ms: Int) {
         val normalized = PlaybackAudioConfig.sanitizeFade(ms)
-        withContext(Dispatchers.IO) {
-            prefs.edit().putInt(KEY_FADE_MS, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(fadeMs = normalized) }
+        updateSetting(
+            write = { putInt(KEY_FADE_MS, normalized) },
+            transform = { it.copy(fadeMs = normalized) },
+        )
     }
 
-    override suspend fun setAutoplayEnabled(enabled: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_AUTOPLAY_ENABLED, enabled).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(autoplayEnabled = enabled) }
-    }
+    override suspend fun setAutoplayEnabled(enabled: Boolean) = updateSetting(
+        write = { putBoolean(KEY_AUTOPLAY_ENABLED, enabled) },
+        transform = { it.copy(autoplayEnabled = enabled) },
+    )
 
-    override suspend fun setLoudnessNormalizationEnabled(enabled: Boolean) {
-        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_LOUDNESS_NORMALIZATION, enabled).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(loudnessNormalizationEnabled = enabled) }
-    }
+    override suspend fun setLoudnessNormalizationEnabled(enabled: Boolean) = updateSetting(
+        write = { putBoolean(KEY_LOUDNESS_NORMALIZATION, enabled) },
+        transform = { it.copy(loudnessNormalizationEnabled = enabled) },
+    )
 
     override suspend fun setAudioBufferProfile(profile: String) {
         val normalized = profile.takeIf { it in AppSettings.AUDIO_BUFFER_PROFILES } ?: "MEDIUM"
-        withContext(Dispatchers.IO) {
-            prefs.edit().putString(KEY_AUDIO_BUFFER_PROFILE, normalized).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(audioBufferProfile = normalized) }
+        updateSetting(
+            write = { putString(KEY_AUDIO_BUFFER_PROFILE, normalized) },
+            transform = { it.copy(audioBufferProfile = normalized) },
+        )
     }
 
-    override suspend fun setSkipSilenceEnabled(enabled: Boolean) {        withContext(Dispatchers.IO) {
-            prefs.edit().putBoolean(KEY_SKIP_SILENCE, enabled).apply()
-        }
-        _settings.update { (it ?: AppSettings()).copy(skipSilenceEnabled = enabled) }
-    }
+    override suspend fun setSkipSilenceEnabled(enabled: Boolean) = updateSetting(
+        write = { putBoolean(KEY_SKIP_SILENCE, enabled) },
+        transform = { it.copy(skipSilenceEnabled = enabled) },
+    )
 
     override suspend fun setSearchSources(sources: Set<ServiceType>) {
         awaitLoaded()

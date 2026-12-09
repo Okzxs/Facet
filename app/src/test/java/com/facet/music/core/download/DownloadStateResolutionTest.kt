@@ -19,9 +19,9 @@ class DownloadStateResolutionTest {
     }
 
     @Test
-    fun `succeeded work shows checkmark`() {
+    fun `succeeded work without room record is not downloaded`() {
         assertEquals(
-            DownloadState.Downloaded,
+            DownloadState.NotDownloaded,
             resolve(workState = WorkInfo.State.SUCCEEDED),
         )
     }

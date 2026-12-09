@@ -44,7 +44,6 @@ class PlayerController @Inject constructor(
 
     private var attachedPlayer: Player? = null
     private var originalQueue: List<Track> = emptyList()
-    private var resolveJob: Job? = null
     private var playbackGeneration = 0L
     private var preloadJob: Job? = null
     private var prefetchJob: Job? = null
@@ -717,7 +716,7 @@ class PlayerController @Inject constructor(
             val player = awaitPlayer() ?: return@launch
             val from = state.currentIndex + 1
             if (from < player.mediaItemCount) {
-                player.removeMediaItems(from, player.mediaItemCount - from)
+                player.removeMediaItems(from, player.mediaItemCount)
             }
             if (additions.isNotEmpty()) {
                 player.addMediaItems(
@@ -903,7 +902,6 @@ class PlayerController @Inject constructor(
 
     fun clearQueue() {
         ++playbackGeneration
-        resolveJob?.cancel()
         resolving = false
         scope.launch {
             val player = awaitPlayer()

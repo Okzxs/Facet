@@ -139,6 +139,14 @@ class WaveEngine(
         )
     }
 
+    private class ScoreContext(
+        val playedTrackKeys: Set<String>,
+        val playedArtistKeys: Set<String>,
+        val trackSeedWeights: Map<String, Double>,
+        val artistSeedWeights: Map<String, Double>,
+        val maxSeed: Double,
+    )
+
     private fun select(
         candidates: List<Candidate>,
         target: Int,
@@ -148,7 +156,19 @@ class WaveEngine(
         random: Random,
     ): List<ScoredCandidate> {
         val eligible = filterCandidates(candidates, plan, state, now)
-        val scored = eligible.map { score(it, plan, state, now, random) }
+        val trackSeedWeights = plan.seedTracks.associate { it.trackKey to it.weight }
+        val artistSeedWeights = plan.seedArtists.associate { it.key to it.weight }
+        val maxSeed = (trackSeedWeights.values + artistSeedWeights.values)
+            .maxOrNull()
+            ?.coerceAtLeast(0.0001) ?: 1.0
+        val context = ScoreContext(
+            playedTrackKeys = plan.history.plays.mapTo(hashSetOf()) { keyOf(it.track) },
+            playedArtistKeys = plan.history.plays.mapTo(hashSetOf()) { artistKeyOf(it.track) },
+            trackSeedWeights = trackSeedWeights,
+            artistSeedWeights = artistSeedWeights,
+            maxSeed = maxSeed,
+        )
+        val scored = eligible.map { score(it, plan, context, random) }
         return assemble(scored, target, plan, state, random)
     }
 
@@ -287,23 +307,17 @@ class WaveEngine(
     private fun score(
         candidate: EligibleCandidate,
         plan: WaveSessionPlan,
-        state: WaveSessionState,
-        now: Long,
+        context: ScoreContext,
         random: Random,
     ): ScoredCandidate {
         val track = candidate.candidate.track
-        val playedBefore = plan.history.plays.any { keyOf(it.track) == candidate.trackKey }
+        val playedBefore = candidate.trackKey in context.playedTrackKeys
         val artistKnown = plan.profile.artists.containsKey(candidate.artistKey) ||
-            plan.history.plays.any { artistKeyOf(it.track) == candidate.artistKey }
-        val trackSeedWeights = plan.seedTracks.associate { it.trackKey to it.weight }
-        val artistSeedWeights = plan.seedArtists.associate { it.key to it.weight }
-        val maxSeed = (trackSeedWeights.values + artistSeedWeights.values)
-            .maxOrNull()
-            ?.coerceAtLeast(0.0001) ?: 1.0
+            candidate.artistKey in context.playedArtistKeys
         val rawSeed = candidate.candidate.seedKey
-            ?.let { trackSeedWeights[it] ?: artistSeedWeights[it] }
+            ?.let { context.trackSeedWeights[it] ?: context.artistSeedWeights[it] }
             ?: 0.0
-        val seedWeight = (rawSeed / maxSeed).coerceIn(0.0, 1.0)
+        val seedWeight = (rawSeed / context.maxSeed).coerceIn(0.0, 1.0)
         val popularity = if (track.playCount > 0) {
             (log10(1.0 + track.playCount) / 6.0).coerceIn(0.0, 1.0)
         } else {

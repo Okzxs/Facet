@@ -121,7 +121,7 @@ class CanonicalTrackRepositoryImpl @Inject constructor(
     }
 
     private suspend fun refreshCanonical(key: String, now: Long) {
-        val best = dao.variants(key).mapNotNull(::decode).maxWithOrNull(playbackPreference) ?: return
+        val best = dao.variants(key).mapNotNull(::decode).minWithOrNull(playbackPreference) ?: return
         dao.upsertCanonical(
             CanonicalTrackEntity(
                 canonicalKey = key,

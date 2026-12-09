@@ -193,7 +193,6 @@ class DownloadManager @Inject constructor(
             val safeProgress = workProgress.coerceIn(0f, 1f)
             return when {
                 isDownloaded -> DownloadState.Downloaded
-                workState == WorkInfo.State.SUCCEEDED -> DownloadState.Downloaded
                 workState == WorkInfo.State.CANCELLED ->
                     DownloadState.Error(DownloadState.Cause.CANCELLED)
 

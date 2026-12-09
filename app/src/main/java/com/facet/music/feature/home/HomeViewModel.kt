@@ -108,15 +108,24 @@ class HomeViewModel @Inject constructor(
             _uiState.update {
                 it.copy(isExtrasLoading = it.charts.isEmpty() && it.newReleases.isEmpty())
             }
-            val charts = runCatching { chartsRepository.getTop50(forceRefresh) }
-                .getOrNull()
-                ?.getOrNull()
-                .orEmpty()
-                .take(HOME_CHARTS_LIMIT)
-            val releases = runCatching { deezerMetadataClient.fetchNewReleases(HOME_RELEASES_LIMIT) }
-                .getOrNull()
-                ?.getOrNull()
-                .orEmpty()
+            val (charts, releases) = coroutineScope {
+                val chartsJob = async {
+                    runCatching { chartsRepository.getTop50(forceRefresh) }
+                        .rethrowCancellation()
+                        .getOrNull()
+                        ?.getOrNull()
+                        .orEmpty()
+                        .take(HOME_CHARTS_LIMIT)
+                }
+                val releasesJob = async {
+                    runCatching { deezerMetadataClient.fetchNewReleases(HOME_RELEASES_LIMIT) }
+                        .rethrowCancellation()
+                        .getOrNull()
+                        ?.getOrNull()
+                        .orEmpty()
+                }
+                chartsJob.await() to releasesJob.await()
+            }
             _uiState.update {
                 it.copy(
                     charts = charts.ifEmpty { it.charts },
