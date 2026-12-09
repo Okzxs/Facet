@@ -35,6 +35,15 @@ object PlaybackAudioConfig {
     }
 
     fun equalPowerGains(progress: Float): CrossfadeGains {
+        if (RustAudioDsp.isAvailable) {
+            val nativeGains = RustAudioDsp.nativeEqualPowerGains(progress)
+            if (nativeGains != null && nativeGains.size >= 2) {
+                return CrossfadeGains(
+                    outgoing = nativeGains[0].coerceIn(0f, 1f),
+                    incoming = nativeGains[1].coerceIn(0f, 1f),
+                )
+            }
+        }
         val p = progress.coerceIn(0f, 1f)
         val angle = p * (PI.toFloat() / 2f)
         val outRaw = cos(angle).coerceIn(0f, 1f)

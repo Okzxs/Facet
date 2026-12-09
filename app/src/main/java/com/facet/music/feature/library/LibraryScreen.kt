@@ -120,7 +120,9 @@ import com.facet.music.core.ui.components.PlaylistTile
 import com.facet.music.core.ui.components.SectionHeader
 import com.facet.music.core.ui.components.TrackCard
 import com.facet.music.core.ui.theme.CloudReveal
+import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.cloudPress
+import com.facet.music.core.ui.theme.springItemEntrance
 import com.facet.music.core.ui.components.TrackDownloadButton
 import com.facet.music.data.model.Playlist
 import com.facet.music.data.model.Track
@@ -429,7 +431,7 @@ fun LibraryScreen(
                     itemsIndexed(
                         items = previewTracks,
                         key = { _, track -> "liked_preview_${track.id}" },
-                    ) { _, track ->
+                    ) { index, track ->
                         TrackCard(
                             track = track,
                             onClick = { onTrackClick(track, likedTracks) },
@@ -438,6 +440,9 @@ fun LibraryScreen(
                             onArtistClick = { onArtistClick(track) },
                             onPlayNext = { handlePlayNext(track) },
                             onAddToQueue = { handleAddToQueue(track) },
+                            modifier = Modifier
+                                .animateItem(placementSpec = Motion.expressiveEnter())
+                                .springItemEntrance(key = "liked_preview_${track.id}", index = index),
                         )
                     }
                 }

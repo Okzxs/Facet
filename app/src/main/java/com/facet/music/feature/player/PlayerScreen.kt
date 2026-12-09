@@ -1423,6 +1423,10 @@ private fun CloudPlayerPanel(
             Modifier
         }
 
+        val speedInteraction = remember { MutableInteractionSource() }
+        val lyricsInteraction = remember { MutableInteractionSource() }
+        val queueInteraction = remember { MutableInteractionSource() }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1432,10 +1436,12 @@ private fun CloudPlayerPanel(
         ) {
             Surface(
                 onClick = onSpeedClick,
+                interactionSource = speedInteraction,
                 shape = CircleShape,
                 color = contentColor.copy(alpha = if (isLiquidGlass) 0.12f else 0.08f),
                 contentColor = contentColor.copy(alpha = 0.88f),
                 border = pillGlassBorder,
+                modifier = Modifier.cloudPress(speedInteraction, pressedScale = 0.88f),
             ) {
                 Box(
                     modifier = pillGlassMod.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1451,6 +1457,7 @@ private fun CloudPlayerPanel(
             if (onLyricsClick != null) {
                 Surface(
                     onClick = onLyricsClick,
+                    interactionSource = lyricsInteraction,
                     shape = CircleShape,
                     color = if (isLyricsMode) {
                         accentColor.copy(alpha = if (isLiquidGlass) 0.28f else 0.22f)
@@ -1459,6 +1466,7 @@ private fun CloudPlayerPanel(
                     },
                     contentColor = if (isLyricsMode) accentColor else contentColor.copy(alpha = 0.90f),
                     border = pillGlassBorder,
+                    modifier = Modifier.cloudPress(lyricsInteraction, pressedScale = 0.88f),
                 ) {
                     Row(
                         modifier = pillGlassMod.padding(horizontal = 18.dp, vertical = 10.dp),
@@ -1483,10 +1491,12 @@ private fun CloudPlayerPanel(
 
             Surface(
                 onClick = onQueueClick,
+                interactionSource = queueInteraction,
                 shape = CircleShape,
                 color = contentColor.copy(alpha = if (isLiquidGlass) 0.12f else 0.08f),
                 contentColor = contentColor.copy(alpha = 0.88f),
                 border = pillGlassBorder,
+                modifier = Modifier.cloudPress(queueInteraction, pressedScale = 0.88f),
             ) {
                 Box(
                     modifier = pillGlassMod.padding(horizontal = 16.dp, vertical = 10.dp),

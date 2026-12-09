@@ -116,8 +116,7 @@ class MusicService : MediaSessionService() {
 
     private var exoPlayer: ExoPlayer? = null
     private var standbyPlayer: ExoPlayer? = null
-    private var primaryLoudnessProcessor: RustLoudnessAudioProcessor? = null
-    private var standbyLoudnessProcessor: RustLoudnessAudioProcessor? = null
+    private val playerDspMap = java.util.IdentityHashMap<ExoPlayer, RustLoudnessAudioProcessor>()
     private var crossfadeEngine: CrossfadeEngine? = null
     private var sessionAudioAttributes: AudioAttributes? = null
     private var sharedAudioSessionId: Int = 0
@@ -250,22 +249,23 @@ class MusicService : MediaSessionService() {
         sharedAudioSessionId = audioSessionId
 
         val silenceSkipping = androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor()
-        val primaryLoudness = RustLoudnessAudioProcessor().apply {
-            setEnabled(settingsRepository.snapshot?.loudnessNormalizationEnabled ?: true)
-        }
-        primaryLoudnessProcessor = primaryLoudness
+        val primaryLoudness = createConfiguredDspProcessor()
         val player = buildManagedPlayer(
             audioAttributes = audioAttributes,
             handleAudioFocus = true,
             silenceSkipping = silenceSkipping,
             loudnessNormalizer = primaryLoudness,
         )
+        playerDspMap[player] = primaryLoudness
 
         scope.launch {
             settingsRepository.settings.collect { settings ->
                 silenceSkipping.setEnabled(settings.skipSilenceEnabled)
-                primaryLoudnessProcessor?.setEnabled(settings.loudnessNormalizationEnabled)
-                standbyLoudnessProcessor?.setEnabled(settings.loudnessNormalizationEnabled)
+                val eqBands = resolveEqBands(settings.equalizerPreset, settings.equalizerCustomBands)
+                playerDspMap.values.forEach { dsp ->
+                    dsp.setEnabled(settings.loudnessNormalizationEnabled)
+                    dsp.setEqualizer(settings.equalizerEnabled, eqBands)
+                }
                 withContext(Dispatchers.Main) {
                     exoPlayer?.skipSilenceEnabled = settings.skipSilenceEnabled
                     standbyPlayer?.skipSilenceEnabled = settings.skipSilenceEnabled
@@ -299,6 +299,14 @@ class MusicService : MediaSessionService() {
             acquireStandby = { ensureStandbyPlayer(audioAttributes) },
             fadeDurationMs = { settingsRepository.snapshot?.fadeMs ?: 0 },
             onHandoff = ::adoptPlayer,
+            setPlayerGain = { targetPlayer, gain, rampMs ->
+                val dsp = playerDspMap[targetPlayer]
+                if (dsp != null && RustAudioDsp.isAvailable) {
+                    dsp.setCrossfadeGain(gain, rampMs)
+                } else {
+                    runCatching { targetPlayer.volume = gain }
+                }
+            },
         )
         crossfadeEngine = engine
         engine.startWatching()
@@ -357,17 +365,43 @@ class MusicService : MediaSessionService() {
         return built
     }
 
+    private fun resolveEqBands(presetName: String?, customBands: List<Float>): FloatArray {
+        val isCustom = presetName.equals(EqualizerCurve.CUSTOM_PRESET, ignoreCase = true)
+        val list = if (isCustom) {
+            customBands
+        } else {
+            EqualizerCurve.bandsForPreset(EqualizerPreset.fromName(presetName))
+        }
+        return FloatArray(EqualizerCurve.BAND_CENTERS_HZ.size) { index ->
+            list.getOrNull(index)?.coerceIn(-12f, 12f) ?: 0f
+        }
+    }
+
+    private fun createConfiguredDspProcessor(): RustLoudnessAudioProcessor {
+        val snap = settingsRepository.snapshot
+        return RustLoudnessAudioProcessor().apply {
+            setEnabled(snap?.loudnessNormalizationEnabled ?: true)
+            setEqualizer(
+                enabled = snap?.equalizerEnabled == true,
+                bandsDb = resolveEqBands(
+                    snap?.equalizerPreset,
+                    snap?.equalizerCustomBands ?: EqualizerCurve.DEFAULT_CUSTOM_BANDS,
+                ),
+            )
+        }
+    }
+
     private fun ensureStandbyPlayer(audioAttributes: AudioAttributes): ExoPlayer {
         standbyPlayer?.let { return it }
-        val normalizer = RustLoudnessAudioProcessor().apply {
-            setEnabled(settingsRepository.snapshot?.loudnessNormalizationEnabled ?: true)
-        }
-        standbyLoudnessProcessor = normalizer
+        val normalizer = createConfiguredDspProcessor()
         return buildManagedPlayer(
             audioAttributes = audioAttributes,
             handleAudioFocus = false,
             loudnessNormalizer = normalizer,
-        ).also { standbyPlayer = it }
+        ).also { built ->
+            playerDspMap[built] = normalizer
+            standbyPlayer = built
+        }
     }
 
     private fun wrapSessionPlayer(player: ExoPlayer): ForwardingPlayer =
@@ -699,6 +733,7 @@ class MusicService : MediaSessionService() {
         standbyPlayer?.release()
         standbyPlayer = null
         exoPlayer?.release()
+        playerDspMap.clear()
         exoPlayer = null
         mediaSession?.release()
         mediaSession = null

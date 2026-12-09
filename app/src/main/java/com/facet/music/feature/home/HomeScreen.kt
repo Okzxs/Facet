@@ -92,6 +92,7 @@ import com.facet.music.R
 import com.facet.music.core.home.SmartCollections
 import com.facet.music.core.ui.theme.CloudReveal
 import com.facet.music.core.ui.theme.LocalFacetStyle
+import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.ThemeFamily
 import com.facet.music.core.ui.theme.cloudPress
 import com.facet.music.data.model.Track
@@ -233,31 +234,37 @@ fun HomeScreen(
                     ThemeFamily.FLOW -> {
                         if (heroTrack != null) {
                             item(key = "flow_live_hero") {
-                                FlowLiveCoverHero(
-                                    track = heroTrack,
-                                    onContinue = { onTrackClick(heroTrack, recentTracks) },
-                                    onWaveClick = onWaveClick,
-                                    showWave = showWavePromo,
-                                    modifier = Modifier.padding(horizontal = HomeGutter),
-                                )
+                                CloudReveal(index = 1, modifier = Modifier.animateItem(placementSpec = Motion.expressiveEnter())) {
+                                    FlowLiveCoverHero(
+                                        track = heroTrack,
+                                        onContinue = { onTrackClick(heroTrack, recentTracks) },
+                                        onWaveClick = onWaveClick,
+                                        showWave = showWavePromo,
+                                        modifier = Modifier.padding(horizontal = HomeGutter),
+                                    )
+                                }
                             }
                         } else if (showWavePromo) {
                             item(key = "home_wave_card") {
-                                WavePromoBanner(
-                                    family = family,
-                                    onClick = onWaveClick,
-                                    modifier = Modifier.padding(horizontal = HomeGutter),
-                                )
+                                CloudReveal(index = 1, modifier = Modifier.animateItem(placementSpec = Motion.expressiveEnter())) {
+                                    WavePromoBanner(
+                                        family = family,
+                                        onClick = onWaveClick,
+                                        modifier = Modifier.padding(horizontal = HomeGutter),
+                                    )
+                                }
                             }
                         }
                         if (quickPickTracks.size > 1) {
                             item(key = "home_quick_picks") {
-                                QuickPickGrid(
-                                    tracks = quickPickTracks.drop(1).take(4),
-                                    family = family,
-                                    onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
-                                    modifier = Modifier.padding(horizontal = HomeGutter),
-                                )
+                                CloudReveal(index = 2, modifier = Modifier.animateItem(placementSpec = Motion.expressiveEnter())) {
+                                    QuickPickGrid(
+                                        tracks = quickPickTracks.drop(1).take(4),
+                                        family = family,
+                                        onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
+                                        modifier = Modifier.padding(horizontal = HomeGutter),
+                                    )
+                                }
                             }
                         }
                     }
@@ -265,22 +272,26 @@ fun HomeScreen(
                     ThemeFamily.CLOUD -> {
                         if (showWavePromo || uiState.recommendations.isNotEmpty() || recentTracks.isNotEmpty()) {
                             item(key = "cloud_expressive_carousel") {
-                                CloudExpressiveHeroCarousel(
-                                    showWave = showWavePromo,
-                                    tracks = (uiState.recommendations + recentTracks).distinctBy { it.id }.take(5),
-                                    onWaveClick = onWaveClick,
-                                    onTrackClick = onTrackClick,
-                                )
+                                CloudReveal(index = 1, modifier = Modifier.animateItem(placementSpec = Motion.expressiveEnter())) {
+                                    CloudExpressiveHeroCarousel(
+                                        showWave = showWavePromo,
+                                        tracks = (uiState.recommendations + recentTracks).distinctBy { it.id }.take(5),
+                                        onWaveClick = onWaveClick,
+                                        onTrackClick = onTrackClick,
+                                    )
+                                }
                             }
                         }
                         if (quickPickTracks.isNotEmpty()) {
                             item(key = "home_quick_picks") {
-                                QuickPickGrid(
-                                    tracks = quickPickTracks.take(4),
-                                    family = family,
-                                    onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
-                                    modifier = Modifier.padding(horizontal = HomeGutter),
-                                )
+                                CloudReveal(index = 2, modifier = Modifier.animateItem(placementSpec = Motion.expressiveEnter())) {
+                                    QuickPickGrid(
+                                        tracks = quickPickTracks.take(4),
+                                        family = family,
+                                        onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
+                                        modifier = Modifier.padding(horizontal = HomeGutter),
+                                    )
+                                }
                             }
                         }
                     }
@@ -288,85 +299,94 @@ fun HomeScreen(
                     ThemeFamily.CLASSIC -> {
                         if (quickPickTracks.isNotEmpty()) {
                             item(key = "home_quick_picks") {
-                                QuickPickGrid(
-                                    tracks = quickPickTracks.take(4),
-                                    family = family,
-                                    onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
-                                    modifier = Modifier.padding(horizontal = HomeGutter),
-                                )
+                                CloudReveal(index = 1, modifier = Modifier.animateItem(placementSpec = Motion.expressiveEnter())) {
+                                    QuickPickGrid(
+                                        tracks = quickPickTracks.take(4),
+                                        family = family,
+                                        onTrackClick = { track -> onTrackClick(track, quickPickTracks) },
+                                        modifier = Modifier.padding(horizontal = HomeGutter),
+                                    )
+                                }
                             }
                         }
                         if (showWavePromo) {
                             item(key = "home_wave_card") {
-                                WavePromoBanner(
-                                    family = family,
-                                    onClick = onWaveClick,
-                                    modifier = Modifier.padding(horizontal = HomeGutter),
-                                )
+                                CloudReveal(index = 2, modifier = Modifier.animateItem(placementSpec = Motion.expressiveEnter())) {
+                                    WavePromoBanner(
+                                        family = family,
+                                        onClick = onWaveClick,
+                                        modifier = Modifier.padding(horizontal = HomeGutter),
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                orderedSections.forEach { section ->
+                orderedSections.forEachIndexed { idx, section ->
                     item(key = "home_section_$section") {
-                        when (section) {
-                            AppSettings.SECTION_RECOMMENDATIONS -> HomeRecommendationsShelf(
-                                tracks = uiState.recommendations,
-                                isLoading = uiState.isRecommendationsLoading,
-                                error = uiState.recommendationsError,
-                                family = family,
-                                onTrackClick = onTrackClick,
-                                onRetry = viewModel::refresh,
-                            )
+                        CloudReveal(
+                            index = (idx + 3).coerceAtMost(8),
+                            modifier = Modifier.animateItem(placementSpec = Motion.expressiveEnter()),
+                        ) {
+                            when (section) {
+                                AppSettings.SECTION_RECOMMENDATIONS -> HomeRecommendationsShelf(
+                                    tracks = uiState.recommendations,
+                                    isLoading = uiState.isRecommendationsLoading,
+                                    error = uiState.recommendationsError,
+                                    family = family,
+                                    onTrackClick = onTrackClick,
+                                    onRetry = viewModel::refresh,
+                                )
 
-                            AppSettings.SECTION_CHARTS -> HomeChartsPager(
-                                tracks = uiState.charts,
-                                isLoading = uiState.isExtrasLoading,
-                                family = family,
-                                onTrackClick = onTrackClick,
-                            )
+                                AppSettings.SECTION_CHARTS -> HomeChartsPager(
+                                    tracks = uiState.charts,
+                                    isLoading = uiState.isExtrasLoading,
+                                    family = family,
+                                    onTrackClick = onTrackClick,
+                                )
 
-                            AppSettings.SECTION_NEW_RELEASES -> HomeReleasesShelf(
-                                releases = uiState.newReleases,
-                                isLoading = uiState.isExtrasLoading,
-                                family = family,
-                                onClick = viewModel::playRelease,
-                            )
+                                AppSettings.SECTION_NEW_RELEASES -> HomeReleasesShelf(
+                                    releases = uiState.newReleases,
+                                    isLoading = uiState.isExtrasLoading,
+                                    family = family,
+                                    onClick = viewModel::playRelease,
+                                )
 
-                            AppSettings.SECTION_GENRES -> HomeGenreChipsRow(
-                                sections = uiState.genreSections,
-                                family = family,
-                                onTrackClick = onTrackClick,
-                            )
+                                AppSettings.SECTION_GENRES -> HomeGenreChipsRow(
+                                    sections = uiState.genreSections,
+                                    family = family,
+                                    onTrackClick = onTrackClick,
+                                )
 
-                            AppSettings.SECTION_RECENT -> HomeTracksShelf(
-                                title = stringResource(R.string.home_recent),
-                                tracks = recentTracks,
-                                family = family,
-                                onTrackClick = onTrackClick,
-                            )
+                                AppSettings.SECTION_RECENT -> HomeTracksShelf(
+                                    title = stringResource(R.string.home_recent),
+                                    tracks = recentTracks,
+                                    family = family,
+                                    onTrackClick = onTrackClick,
+                                )
 
-                            AppSettings.SECTION_FRESH_LIKES -> HomeTracksShelf(
-                                title = stringResource(R.string.home_fresh_likes),
-                                tracks = freshLikes,
-                                family = family,
-                                onTrackClick = onTrackClick,
-                            )
+                                AppSettings.SECTION_FRESH_LIKES -> HomeTracksShelf(
+                                    title = stringResource(R.string.home_fresh_likes),
+                                    tracks = freshLikes,
+                                    family = family,
+                                    onTrackClick = onTrackClick,
+                                )
 
-                            AppSettings.SECTION_FORGOTTEN -> HomeTracksShelf(
-                                title = stringResource(R.string.home_forgotten),
-                                tracks = forgotten,
-                                family = family,
-                                onTrackClick = onTrackClick,
-                            )
+                                AppSettings.SECTION_FORGOTTEN -> HomeTracksShelf(
+                                    title = stringResource(R.string.home_forgotten),
+                                    tracks = forgotten,
+                                    family = family,
+                                    onTrackClick = onTrackClick,
+                                )
 
-                            AppSettings.SECTION_MEMORIES -> HomeTracksShelf(
-                                title = stringResource(R.string.home_memories),
-                                tracks = uiState.memories.map { it.track },
-                                family = family,
-                                onTrackClick = onTrackClick,
-                            )
+                                AppSettings.SECTION_MEMORIES -> HomeTracksShelf(
+                                    title = stringResource(R.string.home_memories),
+                                    tracks = uiState.memories.map { it.track },
+                                    family = family,
+                                    onTrackClick = onTrackClick,
+                                )
+                            }
                         }
                     }
                 }

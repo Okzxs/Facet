@@ -1,5 +1,6 @@
 package com.facet.music.core.wave
 
+import com.facet.music.core.rust.FacetRustCore
 import com.facet.music.core.text.MusicNormalizer
 import com.facet.music.data.model.Source
 import com.facet.music.data.model.Track
@@ -375,6 +376,11 @@ class WaveEngine(
             .coerceAtMost(maxOf(0, size - 1))
         val slots = buildSlots(size, familiarTarget, explorationTarget, random)
 
+        if (FacetRustCore.isAvailable) {
+            val nativeSelected = selectViaRust(scored, slots, size, plan, state)
+            if (nativeSelected != null) return nativeSelected
+        }
+
         val selected = mutableListOf<ScoredCandidate>()
         val remainingPrimaryCore = core
             .filterNot { it.candidate.candidate.origin.exploration }
@@ -471,6 +477,95 @@ class WaveEngine(
         }
 
         return selected
+    }
+
+    private fun selectViaRust(
+        scored: List<ScoredCandidate>,
+        slots: List<SlotType>,
+        size: Int,
+        plan: WaveSessionPlan,
+        state: WaveSessionState,
+    ): List<ScoredCandidate>? {
+        val artistTable = HashMap<String, Int>()
+        val seedTable = HashMap<String, Int>()
+        val genreTable = HashMap<String, Int>()
+        val trackTable = HashMap<String, Int>()
+
+        fun intern(table: HashMap<String, Int>, key: String): Int =
+            table.getOrPut(key) { table.size }
+
+        val n = scored.size
+        val artistIds = IntArray(n)
+        val seedIds = IntArray(n) { -1 }
+        val genreIds = IntArray(n) { -1 }
+        val trackIds = IntArray(n)
+        val baseScores = DoubleArray(n)
+        val explorationScores = DoubleArray(n)
+        val artistAffinities = DoubleArray(n)
+        val flags = BooleanArray(n * 4)
+
+        for (i in 0 until n) {
+            val item = scored[i]
+            val eligible = item.candidate
+            val cand = eligible.candidate
+            artistIds[i] = intern(artistTable, eligible.artistKey)
+            cand.seedKey?.let { seedIds[i] = intern(seedTable, it) }
+            eligible.genreKey?.let { genreIds[i] = intern(genreTable, it) }
+            trackIds[i] = intern(trackTable, cand.track.id)
+            baseScores[i] = item.baseScore
+            explorationScores[i] = item.explorationScore
+            artistAffinities[i] = eligible.artistAffinity
+            val f = i * 4
+            flags[f] = cand.origin == CandidateOrigin.FAMILIAR
+            flags[f + 1] = cand.origin.exploration
+            flags[f + 2] = item.isNewArtist
+            flags[f + 3] = cand.origin == CandidateOrigin.RELATED
+        }
+
+        val slotInts = IntArray(slots.size) { idx ->
+            when (slots[idx]) {
+                SlotType.CORE -> 0
+                SlotType.EXPLORE -> 1
+                SlotType.FAMILIAR -> 2
+            }
+        }
+        val recentArtistIds = IntArray(state.recentArtistKeys.size) { idx ->
+            intern(artistTable, state.recentArtistKeys[idx])
+        }
+        val recentSeedIds = IntArray(state.recentSeedKeys.size) { idx ->
+            intern(seedTable, state.recentSeedKeys[idx])
+        }
+        val radioArtistId = plan.radioArtistKey?.let { intern(artistTable, it) } ?: -1
+
+        val picked = runCatching {
+            FacetRustCore.nativeSelectWaveMmr(
+                artistIds = artistIds,
+                seedIds = seedIds,
+                genreIds = genreIds,
+                trackIds = trackIds,
+                baseScores = baseScores,
+                explorationScores = explorationScores,
+                artistAffinities = artistAffinities,
+                flags = flags,
+                slots = slotInts,
+                recentArtists = recentArtistIds,
+                recentSeeds = recentSeedIds,
+                targetSize = size,
+                batchNumber = state.batchNumber,
+                isRadio = plan.isRadio,
+                radioArtistId = radioArtistId,
+                artistWindow = config.artistWindow,
+                artistMaxPerTwenty = config.artistMaxPerTwenty,
+                seedRunMax = config.seedRunMax,
+                mmrLambda = config.mmrLambda,
+            )
+        }.getOrNull() ?: return null
+
+        val result = ArrayList<ScoredCandidate>(picked.size)
+        for (idx in picked) {
+            scored.getOrNull(idx)?.let(result::add)
+        }
+        return result
     }
 
     private fun pick(

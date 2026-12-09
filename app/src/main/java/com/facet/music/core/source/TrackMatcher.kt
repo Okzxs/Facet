@@ -1,5 +1,6 @@
 package com.facet.music.core.source
 
+import com.facet.music.core.rust.FacetRustCore
 import com.facet.music.core.text.CensorshipFilter
 import com.facet.music.data.model.Track
 import java.util.Locale
@@ -15,6 +16,18 @@ data class TrackMatch(
 class TrackMatcher @Inject constructor() {
 
     fun score(original: Track, candidate: Track): Double {
+        if (FacetRustCore.isAvailable) {
+            return FacetRustCore.nativeScoreTrack(
+                originalTitle = original.title,
+                originalArtist = original.artist,
+                originalDurationMs = original.durationMs,
+                originalIsrc = original.isrc.orEmpty(),
+                candidateTitle = candidate.title,
+                candidateArtist = candidate.artist,
+                candidateDurationMs = candidate.durationMs,
+                censorshipDelta = CensorshipFilter.scoreDelta(candidate.title, candidate.genre),
+            )
+        }
         val originalTitle = normalize(original.title)
         val candidateTitle = normalize(candidate.title)
         val originalArtist = normalize(original.artist)

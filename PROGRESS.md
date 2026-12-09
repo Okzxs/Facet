@@ -1,8 +1,19 @@
 # PROGRESS.md — История разработки
 
-## Последнее обновление: 09.12.2026 (сессия 111, ветка `v2-redesign`)
+## Последнее обновление: 09.12.2026 (сессия 112, ветка `v2-redesign`)
 
 ---
+
+## Ветка `v2-redesign`: синхронное сворачивание плеера, перенос EQ/кроссфейда/матчера/MMR Волны на Rust и явные spring-анимации (09.12.2026)
+
+- **Исправлено сворачивание плеера без улёта обложки в пустоту (`AppNavGraph.kt`, `PlayerDockState.kt`).** Убрано `!isPlayerOpen` из `showBottomBar` и `showMiniPlayer`, поэтому панель навигации и мини-плеер больше не размонтируются при открытии плеера и не пересоздаются с задержкой после завершения анимации. Введён ранний плавный `dockRevealAlpha = ((1f - bgProgress) * 2.2f).coerceIn(0f, 1f)`, благодаря чему док и мини-плеер проявляются с первого миллиметра свайпа вниз и встречают летящую обложку уже полностью на месте; `reportMiniArt` кэширует координаты и при первом запуске трека.
+- **Расширено нативное ядро Rust (`rust-core/src/{dsp,matcher,wave,lib}.rs`, `FacetRustCore.kt`, `RustAudioDsp.kt`, `RustLoudnessAudioProcessor.kt`, `EqualizerController.kt`, `CrossfadeEngine.kt`, `PlaybackAudioConfig.kt`, `MusicService.kt`, `TrackMatcher.kt`, `ArtistMerger.kt`, `WaveEngine.kt`).** В `libfacet_audio_dsp.so` (`arm64-v8a` 407 КБ, `armeabi-v7a` 292 КБ) перенесены:
+  - 7-полосный параметрический Biquad-эквалайзер (low-shelf 60 Гц, peaking 150/400/1000/2400/6000 Гц, high-shelf 12 кГц) прямо в 32-bit float PCM-потоке с автоматическим отключением системного Android EQ при наличии нативной библиотеки;
+  - посэмпловая рампа кроссфейда (`nativeSetCrossfadeGain`) и equal-power кривая с headroom trim (`nativeEqualPowerGains`) для обоих плееров через `playerDspMap`;
+  - нативный `TrackMatcher` (`nativeScoreTrack`) и Unicode `jaro_winkler` (`nativeJaroWinkler`) для `TrackMatcher` и `ArtistMerger`;
+  - пакетный MMR-селектор «Моей волны» (`nativeSelectWaveMmr`) с лимитами артиста, окна 5/20, радио-капа и повторов семени.
+- **Явные выразительные spring-анимации (`Motion.kt`, `CloudMotion.kt`, `AppNavGraph.kt`, `PlayerBottomSheet.kt`, `TrackCard.kt`, `HomeScreen.kt`, `SearchScreen.kt`, `LibraryScreen.kt`, `SettingsHubScreen.kt`, `PlayerScreen.kt`).** Добавлены профили `expressivePage()`, `expressiveTab()`, `expressiveEnter()` и более упругие `press()`/`bounce()`; переходы вкладок и экранов переведены на заметный spring-перелёт с масштабированием и параллаксом; шторка плеера сворачивается и открывается на живой пружине; `CloudReveal` и `springItemEntrance` + `animateItem` дают каскадный пружинный влёт секций и карточек при подгрузке страниц; `TrackCard`, строки настроек и капсулы плеера получили ощутимое `cloudPress`. Волна прогресса плеера не тронута.
+- **Проверка.** `cargo test --manifest-path rust-core/Cargo.toml` — **8/8 passed, 0 warnings**; `testDebugUnitTest` — **520/520 passed (0 failures, 1 skipped)**; `assembleDebug` — BUILD SUCCESSFUL (SHA-256 `84121e7a9b42570d2f6dedca550dce6181cb477cc4f0d238e9f45afdb75fb4ca`); живая проверка на Samsung SM-A266B, 0 крашей. Release локально не собирался.
 
 ## Ветка `v2-redesign`: привязка Liquid Glass к Flow, Rust Audio DSP (LUFS), чистка истории коммитов и правило /humanizer (09.12.2026)
 

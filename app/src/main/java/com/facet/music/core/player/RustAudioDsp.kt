@@ -25,6 +25,15 @@ object RustAudioDsp {
     external fun nativeSetEnabled(handle: Long, enabled: Boolean)
 
     @JvmStatic
+    external fun nativeSetEqualizer(handle: Long, enabled: Boolean, bandsDb: FloatArray)
+
+    @JvmStatic
+    external fun nativeSetCrossfadeGain(handle: Long, targetGain: Float, rampMs: Float)
+
+    @JvmStatic
+    external fun nativeEqualPowerGains(progress: Float): FloatArray?
+
+    @JvmStatic
     external fun nativeProcessPcm16(handle: Long, buffer: ByteBuffer, offset: Int, length: Int)
 
     @JvmStatic

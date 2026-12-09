@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -84,6 +85,8 @@ import com.facet.music.BuildConfig
 import com.facet.music.R
 import com.facet.music.core.diagnostics.CrashReporter
 import com.facet.music.core.spotify.SpotifyAuthState
+import com.facet.music.core.ui.theme.cloudPress
+import com.facet.music.core.ui.theme.springItemEntrance
 import com.facet.music.data.repository.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1121,13 +1124,17 @@ private fun SettingsHubRow(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = shape,
         color = containerColor,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 1.5.dp),
+            .padding(horizontal = 16.dp, vertical = 1.5.dp)
+            .springItemEntrance(key = "hub_$title", index = 0, offsetDp = 24.dp, initialScale = 0.94f)
+            .cloudPress(interactionSource, pressedScale = 0.94f),
     ) {
         Row(
             modifier = Modifier

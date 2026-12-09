@@ -1,12 +1,12 @@
 package com.facet.music.core.player
 
 import androidx.media3.common.C
-import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @UnstableApi
 class RustLoudnessAudioProcessor(
@@ -14,6 +14,18 @@ class RustLoudnessAudioProcessor(
 ) : BaseAudioProcessor() {
 
     private val enabledFlag = AtomicBoolean(false)
+    private val eqEnabledFlag = AtomicBoolean(false)
+    private val eqLock = Any()
+    private var eqBands = FloatArray(EqualizerCurve.BAND_CENTERS_HZ.size)
+    private val eqVersion = AtomicInteger(0)
+    private var appliedEqVersion = -1
+
+    private val crossfadeLock = Any()
+    private var crossfadeTargetGain = 1f
+    private var crossfadeRampMs = 0f
+    private val crossfadeVersion = AtomicInteger(0)
+    private var appliedCrossfadeVersion = -1
+
     private var nativeHandle: Long = 0L
     private var activeEncoding: Int = C.ENCODING_INVALID
     private var lastAppliedEnabled: Boolean = false
@@ -23,6 +35,27 @@ class RustLoudnessAudioProcessor(
     }
 
     fun isEnabled(): Boolean = enabledFlag.get()
+
+    fun setEqualizer(enabled: Boolean, bandsDb: FloatArray) {
+        synchronized(eqLock) {
+            eqEnabledFlag.set(enabled)
+            val copy = FloatArray(EqualizerCurve.BAND_CENTERS_HZ.size)
+            val limit = minOf(copy.size, bandsDb.size)
+            for (i in 0 until limit) {
+                copy[i] = bandsDb[i].coerceIn(-12f, 12f)
+            }
+            eqBands = copy
+            eqVersion.incrementAndGet()
+        }
+    }
+
+    fun setCrossfadeGain(targetGain: Float, rampMs: Float = 0f) {
+        synchronized(crossfadeLock) {
+            crossfadeTargetGain = targetGain.coerceIn(0f, 1f)
+            crossfadeRampMs = rampMs.coerceAtLeast(0f)
+            crossfadeVersion.incrementAndGet()
+        }
+    }
 
     fun measuredLufs(): Float {
         val handle = nativeHandle
@@ -52,9 +85,7 @@ class RustLoudnessAudioProcessor(
                     inputAudioFormat.channelCount,
                 )
             }
-            val nowEnabled = enabledFlag.get()
-            RustAudioDsp.nativeSetEnabled(nativeHandle, nowEnabled)
-            lastAppliedEnabled = nowEnabled
+            syncNativeParams(nativeHandle, force = true)
         }
         return inputAudioFormat
     }
@@ -68,12 +99,12 @@ class RustLoudnessAudioProcessor(
 
         val handle = nativeHandle
         if (handle != 0L && RustAudioDsp.isAvailable) {
-            val nowEnabled = enabledFlag.get()
-            if (nowEnabled != lastAppliedEnabled) {
-                RustAudioDsp.nativeSetEnabled(handle, nowEnabled)
-                lastAppliedEnabled = nowEnabled
-            }
-            if (nowEnabled && out.isDirect) {
+            syncNativeParams(handle, force = false)
+            val shouldProcess = enabledFlag.get() ||
+                eqEnabledFlag.get() ||
+                crossfadeTargetGain < 0.999f ||
+                crossfadeRampMs > 0f
+            if (shouldProcess && out.isDirect) {
                 when (activeEncoding) {
                     C.ENCODING_PCM_16BIT -> RustAudioDsp.nativeProcessPcm16(handle, out, 0, remaining)
                     C.ENCODING_PCM_FLOAT -> RustAudioDsp.nativeProcessFloat(handle, out, 0, remaining)
@@ -82,10 +113,42 @@ class RustLoudnessAudioProcessor(
         }
     }
 
+    private fun syncNativeParams(handle: Long, force: Boolean) {
+        val nowEnabled = enabledFlag.get()
+        if (force || nowEnabled != lastAppliedEnabled) {
+            RustAudioDsp.nativeSetEnabled(handle, nowEnabled)
+            lastAppliedEnabled = nowEnabled
+        }
+        val currentEqVersion = eqVersion.get()
+        if (force || currentEqVersion != appliedEqVersion) {
+            val eqOn: Boolean
+            val bandsCopy: FloatArray
+            synchronized(eqLock) {
+                eqOn = eqEnabledFlag.get()
+                bandsCopy = eqBands.copyOf()
+            }
+            RustAudioDsp.nativeSetEqualizer(handle, eqOn, bandsCopy)
+            appliedEqVersion = currentEqVersion
+        }
+        val currentXfadeVersion = crossfadeVersion.get()
+        if (force || currentXfadeVersion != appliedCrossfadeVersion) {
+            val gain: Float
+            val ramp: Float
+            synchronized(crossfadeLock) {
+                gain = crossfadeTargetGain
+                ramp = crossfadeRampMs
+            }
+            RustAudioDsp.nativeSetCrossfadeGain(handle, gain, ramp)
+            appliedCrossfadeVersion = currentXfadeVersion
+        }
+    }
+
+    @Deprecated("Deprecated in Media3 BaseAudioProcessor")
     override fun onFlush() {
         val handle = nativeHandle
         if (handle != 0L && RustAudioDsp.isAvailable) {
             RustAudioDsp.nativeReset(handle)
+            syncNativeParams(handle, force = true)
         }
     }
 
@@ -93,6 +156,8 @@ class RustLoudnessAudioProcessor(
         val handle = nativeHandle
         nativeHandle = 0L
         activeEncoding = C.ENCODING_INVALID
+        appliedEqVersion = -1
+        appliedCrossfadeVersion = -1
         if (handle != 0L && RustAudioDsp.isAvailable) {
             RustAudioDsp.nativeDestroy(handle)
         }

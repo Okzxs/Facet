@@ -63,15 +63,15 @@ class PlayerDockState {
     fun reportMiniArt(coords: LayoutCoordinates, corner: Dp) {
         miniCoords = coords
         miniArtCorner = corner
-        if (openFraction() <= 0.02f) {
-            val host = hostCoords?.takeIf { it.isAttached } ?: return
-            if (coords.isAttached && coords.size.width > 0 && coords.size.height > 0) {
-                val topLeft = host.localPositionOf(coords, Offset.Zero)
-                cachedMiniRect = Rect(
-                    offset = topLeft,
-                    size = Size(coords.size.width.toFloat(), coords.size.height.toFloat()),
-                )
-            }
+        val host = hostCoords?.takeIf { it.isAttached } ?: return
+        if (coords.isAttached && coords.size.width > 0 && coords.size.height > 0 &&
+            (openFraction() <= 0.02f || cachedMiniRect == null)
+        ) {
+            val topLeft = host.localPositionOf(coords, Offset.Zero)
+            cachedMiniRect = Rect(
+                offset = topLeft,
+                size = Size(coords.size.width.toFloat(), coords.size.height.toFloat()),
+            )
         }
     }
 

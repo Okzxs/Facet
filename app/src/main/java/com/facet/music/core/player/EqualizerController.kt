@@ -43,6 +43,10 @@ class EqualizerController @Inject constructor(
     }
 
     private fun apply(request: EqualizerRequest) {
+        if (RustAudioDsp.isAvailable) {
+            synchronized(lock) { releaseLocked() }
+            return
+        }
         val session = request.session
         val enabled = request.enabled
         synchronized(lock) {

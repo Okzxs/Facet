@@ -20,6 +20,9 @@ class CrossfadeEngine(
     private val acquireStandby: () -> ExoPlayer?,
     private val fadeDurationMs: () -> Int,
     private val onHandoff: (outgoing: ExoPlayer, incoming: ExoPlayer) -> Unit,
+    private val setPlayerGain: (player: ExoPlayer, gain: Float, rampMs: Float) -> Unit = { p, g, _ ->
+        runCatching { p.volume = g }
+    },
 ) {
 
     private enum class Phase { IDLE, ARMED, FADING }
@@ -69,6 +72,7 @@ class CrossfadeEngine(
         if (fadeMs <= 0) {
             if (phase != Phase.IDLE) cancelTransition()
             activePlayer()?.let { player ->
+                setPlayerGain(player, 1f, 0f)
                 if (player.volume < 0.99f) runCatching { player.volume = 1f }
             }
             return
@@ -103,7 +107,7 @@ class CrossfadeEngine(
 
         runCatching {
             standby.pause()
-            standby.volume = 0f
+            setPlayerGain(standby, 0f, 0f)
             standby.repeatMode = active.repeatMode
             standby.shuffleModeEnabled = false
             standby.playbackParameters = active.playbackParameters
@@ -156,7 +160,7 @@ class CrossfadeEngine(
         activeFadeMs = remaining.coerceIn(MIN_EFFECTIVE_FADE_MS, fadeMs.toLong())
         fadeStartedAtMs = SystemClock.elapsedRealtime()
         runCatching {
-            into.volume = 0f
+            setPlayerGain(into, 0f, 0f)
             into.play()
         }.onSuccess {
             phase = Phase.FADING
@@ -186,8 +190,8 @@ class CrossfadeEngine(
         val progress = (elapsed.toFloat() / activeFadeMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
         val gains = PlaybackAudioConfig.equalPowerGains(progress)
         runCatching {
-            out.volume = gains.outgoing
-            into.volume = gains.incoming
+            setPlayerGain(out, gains.outgoing, FADING_TICK_MS.toFloat())
+            setPlayerGain(into, gains.incoming, FADING_TICK_MS.toFloat())
         }
 
         if (!handedOff && progress >= HANDOFF_PROGRESS) {
@@ -222,7 +226,7 @@ class CrossfadeEngine(
             onHandoff(out, into)
         }
         out?.let(::resetStandby)
-        into?.let { runCatching { it.volume = 1f } }
+        into?.let { setPlayerGain(it, 1f, 16f) }
         clearRefs()
     }
 
@@ -231,10 +235,10 @@ class CrossfadeEngine(
         val into = incoming
         if (handedOff) {
             out?.let(::resetStandby)
-            into?.let { runCatching { it.volume = 1f } }
+            into?.let { setPlayerGain(it, 1f, 16f) }
         } else {
             into?.let(::resetStandby)
-            out?.let { runCatching { it.volume = 1f } }
+            out?.let { setPlayerGain(it, 1f, 16f) }
         }
         clearRefs()
     }
@@ -242,6 +246,7 @@ class CrossfadeEngine(
     private fun resetStandby(player: ExoPlayer) {
         runCatching {
             player.pause()
+            setPlayerGain(player, 1f, 0f)
             player.volume = 1f
             player.clearMediaItems()
         }

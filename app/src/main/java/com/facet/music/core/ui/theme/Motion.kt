@@ -4,7 +4,6 @@ package com.facet.music.core.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -22,26 +21,26 @@ object Motion {
     const val EnterMillis = 460
     const val ExitMillis = 240
 
-    const val PressDamping = 0.62f
-    const val PressStiffness = 650f
-    const val RevealDamping = 0.68f
-    const val RevealStiffness = 340f
-    const val BounceDamping = 0.55f
-    const val BounceStiffness = 500f
+    const val PressDamping = 0.48f
+    const val PressStiffness = 460f
+    const val RevealDamping = 0.56f
+    const val RevealStiffness = 280f
+    const val BounceDamping = 0.42f
+    const val BounceStiffness = 400f
 
-    const val SpatialFastDamping = 0.66f
-    const val SpatialFastStiffness = 620f
-    const val SpatialDefaultDamping = 0.68f
-    const val SpatialDefaultStiffness = 360f
-    const val SpatialSlowDamping = 0.72f
-    const val SpatialSlowStiffness = 220f
+    const val SpatialFastDamping = 0.58f
+    const val SpatialFastStiffness = 520f
+    const val SpatialDefaultDamping = 0.60f
+    const val SpatialDefaultStiffness = 320f
+    const val SpatialSlowDamping = 0.64f
+    const val SpatialSlowStiffness = 210f
 
     const val EffectsFastDamping = 1.0f
-    const val EffectsFastStiffness = 3800f
+    const val EffectsFastStiffness = 3200f
     const val EffectsDefaultDamping = 1.0f
-    const val EffectsDefaultStiffness = 1600f
+    const val EffectsDefaultStiffness = 1400f
     const val EffectsSlowDamping = 1.0f
-    const val EffectsSlowStiffness = 800f
+    const val EffectsSlowStiffness = 750f
 
     fun <T> press(): SpringSpec<T> =
         spring(dampingRatio = PressDamping, stiffness = PressStiffness)
@@ -53,7 +52,16 @@ object Motion {
         spring(dampingRatio = BounceDamping, stiffness = BounceStiffness)
 
     fun <T> nav(): SpringSpec<T> =
-        spring(dampingRatio = 0.64f, stiffness = 380f)
+        spring(dampingRatio = 0.58f, stiffness = 300f)
+
+    fun <T> expressivePage(): SpringSpec<T> =
+        spring(dampingRatio = 0.64f, stiffness = 290f)
+
+    fun <T> expressiveTab(): SpringSpec<T> =
+        spring(dampingRatio = 0.58f, stiffness = 320f)
+
+    fun <T> expressiveEnter(): SpringSpec<T> =
+        spring(dampingRatio = 0.55f, stiffness = 270f)
 
     fun <T> spatialFast(): SpringSpec<T> =
         spring(dampingRatio = SpatialFastDamping, stiffness = SpatialFastStiffness)

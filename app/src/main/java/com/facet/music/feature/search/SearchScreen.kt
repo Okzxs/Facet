@@ -150,7 +150,9 @@ import com.facet.music.core.service.ServiceHealth
 import com.facet.music.core.service.ServiceType
 import com.facet.music.core.ui.theme.CloudReveal
 import com.facet.music.core.ui.theme.LocalFacetStyle
+import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.cloudPress
+import com.facet.music.core.ui.theme.springItemEntrance
 import com.facet.music.core.ui.theme.glassRimBorder
 import com.facet.music.core.ui.theme.liquidGlassHighlightRim
 import com.facet.music.core.ui.theme.StatusOnlineDark
@@ -1077,6 +1079,8 @@ private fun IdleState(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(92.dp)
+                        .animateItem(placementSpec = Motion.expressiveEnter())
+                        .springItemEntrance(key = "rec_${rec.name}", index = index)
                         .cloudPress(interaction),
                 ) {
                     Box(
@@ -1444,13 +1448,14 @@ private fun ArtistTracksSection(
                 ShimmerTrackRow()
             }
         } else {
-            tracks.forEach { track ->
+            tracks.forEachIndexed { index, track ->
                 TrackCard(
                     track = track,
                     isDownloaded = track.id in downloadedIds,
                     onClick = { onTrackClick(track, tracks) },
                     onAddToPlaylist = { onAddToPlaylist(track) },
                     onArtistClick = {},
+                    modifier = Modifier.springItemEntrance(key = "artist_track_${track.id}", index = index),
                     onPlayNext = { onPlayNext(track) },
                     onAddToQueue = { onAddToQueue(track) },
                     onSourcesClick = if (track.sourceCount > 1) {

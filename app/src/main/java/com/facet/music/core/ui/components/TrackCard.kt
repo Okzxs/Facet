@@ -68,6 +68,7 @@ import coil3.request.ImageRequest
 import com.facet.music.R
 import com.facet.music.core.text.CensorshipFilter
 import com.facet.music.core.text.CensorshipVerdict
+import com.facet.music.core.ui.theme.cloudPress
 import com.facet.music.data.model.Track
 import kotlin.math.PI
 import kotlin.math.abs
@@ -130,6 +131,7 @@ fun TrackCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp)
+                .cloudPress(interactionSource, pressedScale = 0.94f)
                 .clip(RoundedCornerShape(14.dp))
                 .background(rowBg)
                 .then(clickModifier),

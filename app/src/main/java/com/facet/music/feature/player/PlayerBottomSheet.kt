@@ -56,13 +56,13 @@ internal fun playerSheetAnimationSpec(
     fromGesture: Boolean = false,
 ): AnimationSpec<Float> = when {
     transitionStyle == AppSettings.TRANSITION_SPOTIFY && fromGesture ->
-        spring(dampingRatio = 0.72f, stiffness = 1500f)
+        spring(dampingRatio = 0.68f, stiffness = 460f)
     transitionStyle == AppSettings.TRANSITION_SPOTIFY ->
-        tween(durationMillis = 480, easing = SpotifyInHardEasing)
+        spring(dampingRatio = 0.70f, stiffness = 360f)
     fromGesture ->
-        spring(dampingRatio = 0.82f, stiffness = 620f)
+        spring(dampingRatio = 0.66f, stiffness = 420f)
     else ->
-        tween(durationMillis = 300, easing = YandexSheetEasing)
+        spring(dampingRatio = 0.68f, stiffness = 340f)
 }
 
 internal fun resolveTargetSheetAnchor(

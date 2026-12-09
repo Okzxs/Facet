@@ -136,8 +136,7 @@ fun AppNavGraph(
         derivedStateOf {
             val route = navBackStackEntry?.destination?.route
             val settingsRoute = route == Screen.Settings.route || route?.startsWith("settings/") == true
-            !isPlayerOpen &&
-                !settingsRoute &&
+            !settingsRoute &&
                 route != Screen.ThemeStudio.route &&
                 route != Screen.Import.route &&
                 route != Screen.LikedTracks.route &&
@@ -259,7 +258,7 @@ fun AppNavGraph(
         WindowInsets.navigationBars.getBottom(density).toDp()
     }
 
-    val showMiniPlayer = (showBottomBar || (isLikedTracksScreen && !isPlayerOpen)) &&
+    val showMiniPlayer = (showBottomBar || isLikedTracksScreen) &&
         miniTrack != null &&
         (navBarHeightPx > 0 || isLikedTracksScreen) &&
         !isMiniPlayerDismissed
@@ -495,6 +494,7 @@ fun AppNavGraph(
 
         Box(modifier = Modifier.fillMaxSize()) {
             val showDockOrMini = (showBottomBar && !wideLayout) || showMiniPlayer
+            val dockRevealAlpha = ((1f - bgProgress) * 2.2f).coerceIn(0f, 1f)
             if (showDockOrMini && navBarHeightPx > 0) {
                 val scrimBg = MaterialTheme.colorScheme.background
                 Box(
@@ -503,7 +503,7 @@ fun AppNavGraph(
                         .fillMaxWidth()
                         .height(bottomDockHeight + 28.dp)
                         .graphicsLayer {
-                            alpha = (1f - bgProgress * 1.6f).coerceIn(0f, 1f)
+                            alpha = dockRevealAlpha
                         }
                         .background(
                             Brush.verticalGradient(
@@ -519,12 +519,12 @@ fun AppNavGraph(
             AnimatedVisibility(
                 visible = showDockOrMini,
                 enter = fadeIn(animationSpec = Motion.effectsDefault()) + scaleIn(
-                    initialScale = 0.96f,
+                    initialScale = 0.94f,
                     transformOrigin = TransformOrigin(0.5f, 1f),
-                    animationSpec = Motion.spatialDefault(),
+                    animationSpec = Motion.expressiveEnter(),
                 ),
                 exit = fadeOut(animationSpec = Motion.effectsDefault()) + scaleOut(
-                    targetScale = 0.96f,
+                    targetScale = 0.94f,
                     transformOrigin = TransformOrigin(0.5f, 1f),
                     animationSpec = Motion.spatialDefault(),
                 ),
@@ -532,7 +532,7 @@ fun AppNavGraph(
                     .align(Alignment.BottomCenter)
                     .graphicsLayer {
                         if (bgProgress > 0.001f) {
-                            alpha = (1f - bgProgress * 1.85f).coerceIn(0f, 1f)
+                            alpha = dockRevealAlpha
                         }
                     }
                     .onSizeChanged { size -> navBarHeightPx = size.height },
@@ -689,34 +689,29 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabEnterTransition
     val direction = tabDirection(items)
     val isSpotify = transitionStyle == AppSettings.TRANSITION_SPOTIFY
     val isYandex = transitionStyle == AppSettings.TRANSITION_YANDEX
-    if (isSpotify || isYandex) {
-        val easing = if (isSpotify) SpotifyInHardEasing else YandexSheetEasing
-        val pushMs = if (isSpotify) 380 else 300
-        if (direction == 0) {
-            return slideInHorizontally(
-                initialOffsetX = { width -> width },
-                animationSpec = tween(durationMillis = pushMs, easing = easing),
-            ) + fadeIn(animationSpec = tween(durationMillis = pushMs / 2))
-        }
-        return slideInHorizontally(
-            initialOffsetX = { width -> direction * width / 8 },
-            animationSpec = tween(durationMillis = 240, easing = easing),
-        ) + fadeIn(animationSpec = tween(durationMillis = 200))
-    }
     if (direction == 0) {
-        return fadeIn(animationSpec = Motion.effectsDefault()) + scaleIn(
-            initialScale = 0.95f,
-            animationSpec = Motion.nav(),
+        return slideInHorizontally(
+            initialOffsetX = { width -> width },
+            animationSpec = Motion.expressivePage(),
+        ) + scaleIn(
+            initialScale = 0.92f,
+            animationSpec = Motion.expressivePage(),
+        ) + fadeIn(
+            animationSpec = tween(durationMillis = if (isSpotify) 260 else 220),
         )
     }
+    val offsetDivisor = when {
+        isSpotify || isYandex -> 3
+        else -> 2
+    }
     return slideInHorizontally(
-        initialOffsetX = { width -> direction * width / 2 },
-        animationSpec = Motion.nav(),
+        initialOffsetX = { width -> direction * width / offsetDivisor },
+        animationSpec = Motion.expressiveTab(),
     ) + scaleIn(
-        initialScale = 0.92f,
-        animationSpec = Motion.nav(),
+        initialScale = 0.89f,
+        animationSpec = Motion.expressiveTab(),
     ) + fadeIn(
-        animationSpec = Motion.effectsDefault(),
+        animationSpec = tween(durationMillis = 200),
     )
 }
 
@@ -727,37 +722,29 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabExitTransition(
     val direction = tabDirection(items)
     val isSpotify = transitionStyle == AppSettings.TRANSITION_SPOTIFY
     val isYandex = transitionStyle == AppSettings.TRANSITION_YANDEX
-    if (isSpotify || isYandex) {
-        val easing = if (isSpotify) SpotifyInHardEasing else YandexSheetEasing
-        val pushMs = if (isSpotify) 380 else 300
-        if (direction == 0) {
-            return slideOutHorizontally(
-                targetOffsetX = { width -> -width / 5 },
-                animationSpec = tween(durationMillis = pushMs, easing = easing),
-            ) + scaleOut(
-                targetScale = 0.97f,
-                animationSpec = tween(durationMillis = pushMs, easing = easing),
-            ) + fadeOut(animationSpec = tween(durationMillis = pushMs))
-        }
-        return slideOutHorizontally(
-            targetOffsetX = { width -> -direction * width / 8 },
-            animationSpec = tween(durationMillis = 240, easing = easing),
-        ) + fadeOut(animationSpec = tween(durationMillis = 160))
-    }
     if (direction == 0) {
-        return fadeOut(animationSpec = Motion.effectsFast()) + scaleOut(
-            targetScale = 0.98f,
-            animationSpec = Motion.nav(),
+        return slideOutHorizontally(
+            targetOffsetX = { width -> -width / 4 },
+            animationSpec = Motion.expressivePage(),
+        ) + scaleOut(
+            targetScale = 0.91f,
+            animationSpec = Motion.expressivePage(),
+        ) + fadeOut(
+            animationSpec = tween(durationMillis = if (isSpotify) 240 else 200),
         )
     }
+    val offsetDivisor = when {
+        isSpotify || isYandex -> 4
+        else -> 3
+    }
     return slideOutHorizontally(
-        targetOffsetX = { width -> -direction * width / 2 },
-        animationSpec = Motion.nav(),
+        targetOffsetX = { width -> -direction * width / offsetDivisor },
+        animationSpec = Motion.expressiveTab(),
     ) + scaleOut(
-        targetScale = 0.95f,
-        animationSpec = Motion.spatialDefault(),
+        targetScale = 0.91f,
+        animationSpec = Motion.expressiveTab(),
     ) + fadeOut(
-        animationSpec = Motion.effectsDefault(),
+        animationSpec = tween(durationMillis = 180),
     )
 }
 
@@ -766,18 +753,16 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenPopEnterTran
     transitionStyle: String,
 ): EnterTransition {
     val direction = tabDirection(items)
-    val isSpotify = transitionStyle == AppSettings.TRANSITION_SPOTIFY
-    val isYandex = transitionStyle == AppSettings.TRANSITION_YANDEX
-    if ((isSpotify || isYandex) && direction == 0) {
-        val easing = if (isSpotify) SpotifyInHardEasing else YandexSheetEasing
-        val popMs = if (isSpotify) 340 else 280
+    if (direction == 0) {
         return slideInHorizontally(
-            initialOffsetX = { width -> -width / 5 },
-            animationSpec = tween(durationMillis = popMs, easing = easing),
+            initialOffsetX = { width -> -width / 4 },
+            animationSpec = Motion.expressivePage(),
         ) + scaleIn(
-            initialScale = 0.97f,
-            animationSpec = tween(durationMillis = popMs, easing = easing),
-        ) + fadeIn(animationSpec = tween(durationMillis = popMs))
+            initialScale = 0.91f,
+            animationSpec = Motion.expressivePage(),
+        ) + fadeIn(
+            animationSpec = tween(durationMillis = 220),
+        )
     }
     return tabEnterTransition(items, transitionStyle)
 }
@@ -787,15 +772,16 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.screenPopExitTrans
     transitionStyle: String,
 ): ExitTransition {
     val direction = tabDirection(items)
-    val isSpotify = transitionStyle == AppSettings.TRANSITION_SPOTIFY
-    val isYandex = transitionStyle == AppSettings.TRANSITION_YANDEX
-    if ((isSpotify || isYandex) && direction == 0) {
-        val easing = if (isSpotify) SpotifyInHardEasing else YandexSheetEasing
-        val popMs = if (isSpotify) 340 else 280
+    if (direction == 0) {
         return slideOutHorizontally(
             targetOffsetX = { width -> width },
-            animationSpec = tween(durationMillis = popMs, easing = easing),
-        ) + fadeOut(animationSpec = tween(durationMillis = popMs))
+            animationSpec = Motion.expressivePage(),
+        ) + scaleOut(
+            targetScale = 0.94f,
+            animationSpec = Motion.expressivePage(),
+        ) + fadeOut(
+            animationSpec = tween(durationMillis = 200),
+        )
     }
     return tabExitTransition(items, transitionStyle)
 }

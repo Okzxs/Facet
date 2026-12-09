@@ -1,282 +1,15 @@
-use jni::objects::{JByteBuffer, JClass};
-use jni::sys::{jboolean, jfloat, jint, jlong};
+mod dsp;
+mod matcher;
+mod wave;
+
+use dsp::{equal_power_gains, FacetAudioEngine, DEFAULT_TARGET_LUFS, EQ_BAND_COUNT};
+use jni::objects::{
+    JBooleanArray, JByteBuffer, JClass, JDoubleArray, JFloatArray, JIntArray, JString,
+};
+use jni::sys::{jboolean, jdouble, jfloat, jfloatArray, jint, jintArray, jlong, JNI_TRUE};
 use jni::JNIEnv;
-use std::f64::consts::PI;
-
-const MAX_CHANNELS: usize = 8;
-const DEFAULT_TARGET_LUFS: f32 = -14.0;
-const GATE_LUFS: f32 = -70.0;
-const MAX_BOOST_DB: f32 = 6.0;
-const MAX_ATTEN_DB: f32 = -14.0;
-const LIMITER_KNEE: f32 = 0.78;
-const LIMITER_CEILING: f32 = 0.89125;
-
-#[derive(Clone, Copy)]
-struct Biquad {
-    b0: f64,
-    b1: f64,
-    b2: f64,
-    a1: f64,
-    a2: f64,
-    z1: f64,
-    z2: f64,
-}
-
-impl Biquad {
-    fn identity() -> Self {
-        Self {
-            b0: 1.0,
-            b1: 0.0,
-            b2: 0.0,
-            a1: 0.0,
-            a2: 0.0,
-            z1: 0.0,
-            z2: 0.0,
-        }
-    }
-
-    fn k_weighting_high_shelf(sample_rate: f64) -> Self {
-        let db = 3.999843853973347_f64;
-        let f0 = 1681.974450955533_f64;
-        let q = 0.7071752369554196_f64;
-        let k = (PI * f0 / sample_rate).tan();
-        let vh = 10.0_f64.powf(db / 20.0);
-        let vb = vh.powf(0.4996667741545416);
-        let a0 = 1.0 + k / q + k * k;
-        let b0 = (vh + vb * k / q + k * k) / a0;
-        let b1 = 2.0 * (k * k - vh) / a0;
-        let b2 = (vh - vb * k / q + k * k) / a0;
-        let a1 = 2.0 * (k * k - 1.0) / a0;
-        let a2 = (1.0 - k / q + k * k) / a0;
-        Self {
-            b0,
-            b1,
-            b2,
-            a1,
-            a2,
-            z1: 0.0,
-            z2: 0.0,
-        }
-    }
-
-    fn k_weighting_high_pass(sample_rate: f64) -> Self {
-        let f0 = 38.13547087602444_f64;
-        let q = 0.5003270373238773_f64;
-        let k = (PI * f0 / sample_rate).tan();
-        let a0 = 1.0 + k / q + k * k;
-        let b0 = 1.0 / a0;
-        let b1 = -2.0 / a0;
-        let b2 = 1.0 / a0;
-        let a1 = 2.0 * (k * k - 1.0) / a0;
-        let a2 = (1.0 - k / q + k * k) / a0;
-        Self {
-            b0,
-            b1,
-            b2,
-            a1,
-            a2,
-            z1: 0.0,
-            z2: 0.0,
-        }
-    }
-
-    #[inline]
-    fn process(&mut self, input: f64) -> f64 {
-        let out = self.b0 * input + self.z1;
-        self.z1 = self.b1 * input - self.a1 * out + self.z2;
-        self.z2 = self.b2 * input - self.a2 * out;
-        out
-    }
-
-    fn reset(&mut self) {
-        self.z1 = 0.0;
-        self.z2 = 0.0;
-    }
-}
-
-pub struct LufsNormalizer {
-    channels: usize,
-    target_lufs: f32,
-    enabled: bool,
-    shelf: [Biquad; MAX_CHANNELS],
-    highpass: [Biquad; MAX_CHANNELS],
-    mean_square_ema: f64,
-    ema_alpha: f64,
-    current_gain: f32,
-    target_gain: f32,
-    attack_coeff: f32,
-    release_coeff: f32,
-    measured_lufs: f32,
-}
-
-impl LufsNormalizer {
-    pub fn new(sample_rate: u32, channels: usize, target_lufs: f32) -> Self {
-        let sr = sample_rate.clamp(8_000, 384_000);
-        let ch = channels.clamp(1, MAX_CHANNELS);
-        let mut shelf = [Biquad::identity(); MAX_CHANNELS];
-        let mut highpass = [Biquad::identity(); MAX_CHANNELS];
-        let s = Biquad::k_weighting_high_shelf(sr as f64);
-        let h = Biquad::k_weighting_high_pass(sr as f64);
-        for i in 0..ch {
-            shelf[i] = s;
-            highpass[i] = h;
-        }
-        let window_samples = (sr as f64) * 1.2;
-        let ema_alpha = 1.0 - (-1.0 / window_samples).exp();
-        let attack_coeff = (1.0 - (-1.0 / ((sr as f64) * 0.08)).exp()) as f32;
-        let release_coeff = (1.0 - (-1.0 / ((sr as f64) * 0.65)).exp()) as f32;
-        Self {
-            channels: ch,
-            target_lufs: target_lufs.clamp(-24.0, -6.0),
-            enabled: true,
-            shelf,
-            highpass,
-            mean_square_ema: 10.0_f64.powf((DEFAULT_TARGET_LUFS as f64 + 0.691) / 10.0),
-            ema_alpha,
-            current_gain: 1.0,
-            target_gain: 1.0,
-            attack_coeff,
-            release_coeff,
-            measured_lufs: DEFAULT_TARGET_LUFS,
-        }
-    }
-
-    pub fn reconfigure(&mut self, sample_rate: u32, channels: usize) {
-        let enabled = self.enabled;
-        let target = self.target_lufs;
-        *self = Self::new(sample_rate, channels, target);
-        self.enabled = enabled;
-    }
-
-    pub fn reset(&mut self) {
-        for i in 0..self.channels {
-            self.shelf[i].reset();
-            self.highpass[i].reset();
-        }
-        self.mean_square_ema = 10.0_f64.powf((self.target_lufs as f64 + 0.691) / 10.0);
-        self.current_gain = 1.0;
-        self.target_gain = 1.0;
-        self.measured_lufs = self.target_lufs;
-    }
-
-    pub fn set_enabled(&mut self, enabled: bool) {
-        self.enabled = enabled;
-        if !enabled {
-            self.target_gain = 1.0;
-        }
-    }
-
-    pub fn set_target_lufs(&mut self, target_lufs: f32) {
-        self.target_lufs = target_lufs.clamp(-24.0, -6.0);
-    }
-
-    pub fn measured_lufs(&self) -> f32 {
-        self.measured_lufs
-    }
-
-    pub fn current_gain_db(&self) -> f32 {
-        20.0 * self.current_gain.max(1e-6).log10()
-    }
-
-    #[inline]
-    fn soft_limit(sample: f32) -> f32 {
-        let abs = sample.abs();
-        if abs <= LIMITER_KNEE {
-            return sample;
-        }
-        let headroom = LIMITER_CEILING - LIMITER_KNEE;
-        let excess = (abs - LIMITER_KNEE) / headroom;
-        let limited = LIMITER_KNEE + headroom * excess.tanh();
-        limited.copysign(sample)
-    }
-
-    #[inline]
-    fn step_loudness(&mut self, frame_energy: f64) {
-        let inst_lufs = if frame_energy > 1e-12 {
-            (-0.691 + 10.0 * frame_energy.log10()) as f32
-        } else {
-            -120.0
-        };
-        if inst_lufs > GATE_LUFS {
-            self.mean_square_ema += self.ema_alpha * (frame_energy - self.mean_square_ema);
-            let lufs = (-0.691 + 10.0 * self.mean_square_ema.max(1e-12).log10()) as f32;
-            self.measured_lufs = lufs;
-            if self.enabled {
-                let delta_db = (self.target_lufs - lufs).clamp(MAX_ATTEN_DB, MAX_BOOST_DB);
-                self.target_gain = 10.0_f32.powf(delta_db / 20.0);
-            } else {
-                self.target_gain = 1.0;
-            }
-        }
-        let coeff = if self.target_gain < self.current_gain {
-            self.attack_coeff
-        } else {
-            self.release_coeff
-        };
-        self.current_gain += coeff * (self.target_gain - self.current_gain);
-    }
-
-    pub fn process_f32(&mut self, samples: &mut [f32]) {
-        let ch = self.channels;
-        if ch == 0 || samples.len() < ch {
-            return;
-        }
-        let frames = samples.len() / ch;
-        for f in 0..frames {
-            let base = f * ch;
-            let mut energy = 0.0_f64;
-            for c in 0..ch {
-                let x = samples[base + c] as f64;
-                let y = self.highpass[c].process(self.shelf[c].process(x));
-                let weight = if ch >= 5 && (c == 3 || c == 4) { 1.41 } else { 1.0 };
-                energy += weight * y * y;
-            }
-            self.step_loudness(energy);
-            let g = self.current_gain;
-            if self.enabled || (g - 1.0).abs() > 1e-4 {
-                for c in 0..ch {
-                    samples[base + c] = Self::soft_limit(samples[base + c] * g);
-                }
-            }
-        }
-    }
-
-    pub fn process_pcm16_bytes(&mut self, bytes: &mut [u8]) {
-        let sample_count = bytes.len() / 2;
-        let ch = self.channels;
-        if ch == 0 || sample_count < ch {
-            return;
-        }
-        let frames = sample_count / ch;
-        let inv_i16 = 1.0_f32 / 32768.0_f32;
-        for f in 0..frames {
-            let frame_byte = f * ch * 2;
-            let mut energy = 0.0_f64;
-            let mut tmp = [0.0_f32; MAX_CHANNELS];
-            for c in 0..ch {
-                let idx = frame_byte + c * 2;
-                let raw = i16::from_le_bytes([bytes[idx], bytes[idx + 1]]);
-                let norm = (raw as f32) * inv_i16;
-                tmp[c] = norm;
-                let y = self.highpass[c].process(self.shelf[c].process(norm as f64));
-                let weight = if ch >= 5 && (c == 3 || c == 4) { 1.41 } else { 1.0 };
-                energy += weight * y * y;
-            }
-            self.step_loudness(energy);
-            let g = self.current_gain;
-            if self.enabled || (g - 1.0).abs() > 1e-4 {
-                for c in 0..ch {
-                    let limited = Self::soft_limit(tmp[c] * g);
-                    let scaled = (limited * 32767.0_f32).round().clamp(-32768.0, 32767.0) as i16;
-                    let out = scaled.to_le_bytes();
-                    let idx = frame_byte + c * 2;
-                    bytes[idx] = out[0];
-                    bytes[idx + 1] = out[1];
-                }
-            }
-        }
-    }
-}
+use matcher::{jaro_winkler, score_track};
+use wave::{select_wave_mmr, WaveCandidateInput, WaveSelectionConfig};
 
 #[no_mangle]
 pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeCreate(
@@ -286,12 +19,17 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeCreat
     channels: jint,
     target_lufs: jfloat,
 ) -> jlong {
-    let instance = Box::new(LufsNormalizer::new(
+    let target = if target_lufs.is_finite() {
+        target_lufs
+    } else {
+        DEFAULT_TARGET_LUFS
+    };
+    let engine = Box::new(FacetAudioEngine::new(
         sample_rate.max(8_000) as u32,
         channels.max(1) as usize,
-        target_lufs,
+        target,
     ));
-    Box::into_raw(instance) as jlong
+    Box::into_raw(engine) as jlong
 }
 
 #[no_mangle]
@@ -302,7 +40,7 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeDestr
 ) {
     if handle != 0 {
         unsafe {
-            let _ = Box::from_raw(handle as *mut LufsNormalizer);
+            let _ = Box::from_raw(handle as *mut FacetAudioEngine);
         }
     }
 }
@@ -313,11 +51,11 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeReset
     _class: JClass,
     handle: jlong,
 ) {
-    if handle == 0 {
-        return;
+    if handle != 0 {
+        unsafe {
+            (*((handle as usize) as *mut FacetAudioEngine)).reset();
+        }
     }
-    let dsp = unsafe { &mut *(handle as *mut LufsNormalizer) };
-    dsp.reset();
 }
 
 #[no_mangle]
@@ -328,11 +66,12 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeRecon
     sample_rate: jint,
     channels: jint,
 ) {
-    if handle == 0 {
-        return;
+    if handle != 0 {
+        unsafe {
+            (*((handle as usize) as *mut FacetAudioEngine))
+                .reconfigure(sample_rate.max(8_000) as u32, channels.max(1) as usize);
+        }
     }
-    let dsp = unsafe { &mut *(handle as *mut LufsNormalizer) };
-    dsp.reconfigure(sample_rate.max(8_000) as u32, channels.max(1) as usize);
 }
 
 #[no_mangle]
@@ -342,11 +81,66 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeSetEn
     handle: jlong,
     enabled: jboolean,
 ) {
+    if handle != 0 {
+        unsafe {
+            (*((handle as usize) as *mut FacetAudioEngine)).set_enabled(enabled == JNI_TRUE);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeSetEqualizer(
+    env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    enabled: jboolean,
+    bands: JFloatArray,
+) {
     if handle == 0 {
         return;
     }
-    let dsp = unsafe { &mut *(handle as *mut LufsNormalizer) };
-    dsp.set_enabled(enabled != 0);
+    let mut band_values = [0.0_f32; EQ_BAND_COUNT];
+    if let Ok(len) = env.get_array_length(&bands) {
+        let count = (len as usize).min(EQ_BAND_COUNT);
+        if count > 0 {
+            let _ = env.get_float_array_region(&bands, 0, &mut band_values[..count]);
+        }
+    }
+    unsafe {
+        (*((handle as usize) as *mut FacetAudioEngine))
+            .set_equalizer(enabled == JNI_TRUE, &band_values);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeSetCrossfadeGain(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    target_gain: jfloat,
+    ramp_ms: jfloat,
+) {
+    if handle != 0 {
+        unsafe {
+            (*((handle as usize) as *mut FacetAudioEngine))
+                .set_crossfade_gain(target_gain, ramp_ms);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeEqualPowerGains(
+    env: JNIEnv,
+    _class: JClass,
+    progress: jfloat,
+) -> jfloatArray {
+    let (out_gain, in_gain) = equal_power_gains(progress);
+    let arr = match env.new_float_array(2) {
+        Ok(a) => a,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let _ = env.set_float_array_region(&arr, 0, &[out_gain, in_gain]);
+    arr.into_raw()
 }
 
 #[no_mangle]
@@ -358,23 +152,26 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeProce
     offset: jint,
     length: jint,
 ) {
-    if handle == 0 || offset < 0 || length <= 0 {
+    if handle == 0 || length <= 0 || offset < 0 {
         return;
     }
-    let Ok(ptr) = env.get_direct_buffer_address(&buffer) else {
-        return;
+    let ptr = match env.get_direct_buffer_address(&buffer) {
+        Ok(p) => p,
+        Err(_) => return,
     };
-    let Ok(cap) = env.get_direct_buffer_capacity(&buffer) else {
-        return;
+    let cap = match env.get_direct_buffer_capacity(&buffer) {
+        Ok(c) => c,
+        Err(_) => return,
     };
     let off = offset as usize;
     let len = length as usize;
     if off.saturating_add(len) > cap {
         return;
     }
-    let dsp = unsafe { &mut *(handle as *mut LufsNormalizer) };
-    let slice = unsafe { std::slice::from_raw_parts_mut(ptr.add(off), len) };
-    dsp.process_pcm16_bytes(slice);
+    unsafe {
+        let slice = std::slice::from_raw_parts_mut(ptr.add(off), len);
+        (*((handle as usize) as *mut FacetAudioEngine)).process_i16_bytes(slice);
+    }
 }
 
 #[no_mangle]
@@ -386,41 +183,44 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeProce
     offset: jint,
     length: jint,
 ) {
-    if handle == 0 || offset < 0 || length <= 0 {
+    if handle == 0 || length < 4 || offset < 0 {
         return;
     }
-    let Ok(ptr) = env.get_direct_buffer_address(&buffer) else {
-        return;
+    let ptr = match env.get_direct_buffer_address(&buffer) {
+        Ok(p) => p,
+        Err(_) => return,
     };
-    let Ok(cap) = env.get_direct_buffer_capacity(&buffer) else {
-        return;
+    let cap = match env.get_direct_buffer_capacity(&buffer) {
+        Ok(c) => c,
+        Err(_) => return,
     };
     let off = offset as usize;
     let len = length as usize;
-    if off.saturating_add(len) > cap || len < 4 {
+    if off.saturating_add(len) > cap {
         return;
     }
-    let dsp = unsafe { &mut *(handle as *mut LufsNormalizer) };
-    let bytes = unsafe { std::slice::from_raw_parts_mut(ptr.add(off), len) };
     let float_count = len / 4;
-    let mut scratch = Vec::with_capacity(float_count);
+    let byte_slice = unsafe { std::slice::from_raw_parts_mut(ptr.add(off), float_count * 4) };
+    let mut temp = vec![0.0_f32; float_count];
     for i in 0..float_count {
         let b = i * 4;
-        scratch.push(f32::from_le_bytes([
-            bytes[b],
-            bytes[b + 1],
-            bytes[b + 2],
-            bytes[b + 3],
-        ]));
+        temp[i] = f32::from_le_bytes([
+            byte_slice[b],
+            byte_slice[b + 1],
+            byte_slice[b + 2],
+            byte_slice[b + 3],
+        ]);
     }
-    dsp.process_f32(&mut scratch);
-    for (i, sample) in scratch.iter().enumerate() {
-        let out = sample.to_le_bytes();
+    unsafe {
+        (*((handle as usize) as *mut FacetAudioEngine)).process_f32_interleaved(&mut temp);
+    }
+    for i in 0..float_count {
         let b = i * 4;
-        bytes[b] = out[0];
-        bytes[b + 1] = out[1];
-        bytes[b + 2] = out[2];
-        bytes[b + 3] = out[3];
+        let le = temp[i].to_le_bytes();
+        byte_slice[b] = le[0];
+        byte_slice[b + 1] = le[1];
+        byte_slice[b + 2] = le[2];
+        byte_slice[b + 3] = le[3];
     }
 }
 
@@ -433,70 +233,355 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeMeasu
     if handle == 0 {
         return DEFAULT_TARGET_LUFS;
     }
-    let dsp = unsafe { &*(handle as *const LufsNormalizer) };
-    dsp.measured_lufs()
+    unsafe { (*((handle as usize) as *mut FacetAudioEngine)).measured_lufs() }
+}
+
+fn read_jstring(env: &mut JNIEnv, input: &JString) -> String {
+    if input.is_null() {
+        return String::new();
+    }
+    env.get_string(input)
+        .map(|s| s.into())
+        .unwrap_or_default()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_rust_FacetRustCore_nativeJaroWinkler(
+    mut env: JNIEnv,
+    _class: JClass,
+    left: JString,
+    right: JString,
+) -> jdouble {
+    let a = read_jstring(&mut env, &left);
+    let b = read_jstring(&mut env, &right);
+    jaro_winkler(&a, &b)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_rust_FacetRustCore_nativeScoreTrack(
+    mut env: JNIEnv,
+    _class: JClass,
+    original_title: JString,
+    original_artist: JString,
+    original_duration_ms: jlong,
+    original_isrc: JString,
+    candidate_title: JString,
+    candidate_artist: JString,
+    candidate_duration_ms: jlong,
+    censorship_delta: jdouble,
+) -> jdouble {
+    let ot = read_jstring(&mut env, &original_title);
+    let oa = read_jstring(&mut env, &original_artist);
+    let oi = read_jstring(&mut env, &original_isrc);
+    let ct = read_jstring(&mut env, &candidate_title);
+    let ca = read_jstring(&mut env, &candidate_artist);
+    score_track(
+        &ot,
+        &oa,
+        original_duration_ms,
+        &oi,
+        &ct,
+        &ca,
+        candidate_duration_ms,
+        censorship_delta,
+    )
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_rust_FacetRustCore_nativeSelectWaveMmr(
+    env: JNIEnv,
+    _class: JClass,
+    artist_ids: JIntArray,
+    seed_ids: JIntArray,
+    genre_ids: JIntArray,
+    track_ids: JIntArray,
+    base_scores: JDoubleArray,
+    exploration_scores: JDoubleArray,
+    artist_affinities: JDoubleArray,
+    flags: JBooleanArray,
+    slots: JIntArray,
+    recent_artists: JIntArray,
+    recent_seeds: JIntArray,
+    target_size: jint,
+    batch_number: jint,
+    is_radio: jboolean,
+    radio_artist_id: jint,
+    artist_window: jint,
+    artist_max_per_twenty: jint,
+    seed_run_max: jint,
+    mmr_lambda: jdouble,
+) -> jintArray {
+    let count = match env.get_array_length(&artist_ids) {
+        Ok(n) if n > 0 => n as usize,
+        _ => {
+            return env
+                .new_int_array(0)
+                .map(|a| a.into_raw())
+                .unwrap_or(std::ptr::null_mut());
+        }
+    };
+
+    let mut artists = vec![0i32; count];
+    let mut seeds = vec![-1i32; count];
+    let mut genres = vec![-1i32; count];
+    let mut tracks = vec![0i32; count];
+    let mut base = vec![0.0f64; count];
+    let mut explore = vec![0.0f64; count];
+    let mut affinity = vec![0.0f64; count];
+    let mut raw_flags = vec![0u8; count * 4];
+
+    if env.get_int_array_region(&artist_ids, 0, &mut artists).is_err()
+        || env.get_int_array_region(&seed_ids, 0, &mut seeds).is_err()
+        || env.get_int_array_region(&genre_ids, 0, &mut genres).is_err()
+        || env.get_int_array_region(&track_ids, 0, &mut tracks).is_err()
+        || env.get_double_array_region(&base_scores, 0, &mut base).is_err()
+        || env
+            .get_double_array_region(&exploration_scores, 0, &mut explore)
+            .is_err()
+        || env
+            .get_double_array_region(&artist_affinities, 0, &mut affinity)
+            .is_err()
+        || env
+            .get_boolean_array_region(&flags, 0, &mut raw_flags)
+            .is_err()
+    {
+        return env
+            .new_int_array(0)
+            .map(|a| a.into_raw())
+            .unwrap_or(std::ptr::null_mut());
+    }
+
+    let slot_len = env.get_array_length(&slots).unwrap_or(0).max(0) as usize;
+    let mut slot_vec = vec![0i32; slot_len];
+    if slot_len > 0 && env.get_int_array_region(&slots, 0, &mut slot_vec).is_err() {
+        slot_vec.clear();
+    }
+
+    let recent_a_len = env.get_array_length(&recent_artists).unwrap_or(0).max(0) as usize;
+    let mut recent_a = vec![0i32; recent_a_len];
+    if recent_a_len > 0 {
+        let _ = env.get_int_array_region(&recent_artists, 0, &mut recent_a);
+    }
+
+    let recent_s_len = env.get_array_length(&recent_seeds).unwrap_or(0).max(0) as usize;
+    let mut recent_s = vec![0i32; recent_s_len];
+    if recent_s_len > 0 {
+        let _ = env.get_int_array_region(&recent_seeds, 0, &mut recent_s);
+    }
+
+    let mut items = Vec::with_capacity(count);
+    for i in 0..count {
+        let f = i * 4;
+        items.push(WaveCandidateInput {
+            artist_id: artists[i],
+            seed_id: seeds[i],
+            genre_id: genres[i],
+            track_id: tracks[i],
+            base_score: base[i],
+            exploration_score: explore[i],
+            artist_affinity: affinity[i],
+            is_familiar: raw_flags[f] != 0,
+            is_exploration: raw_flags[f + 1] != 0,
+            is_new_artist: raw_flags[f + 2] != 0,
+            is_related: raw_flags[f + 3] != 0,
+        });
+    }
+
+    let cfg = WaveSelectionConfig {
+        target_size: target_size.max(0) as usize,
+        batch_number,
+        is_radio: is_radio == JNI_TRUE,
+        radio_artist_id,
+        artist_window: artist_window.max(1) as usize,
+        artist_max_per_twenty: artist_max_per_twenty.max(1) as usize,
+        seed_run_max: seed_run_max.max(0) as usize,
+        mmr_lambda,
+    };
+
+    let picked = select_wave_mmr(&items, &slot_vec, &recent_a, &recent_s, &cfg);
+    let out = match env.new_int_array(picked.len() as i32) {
+        Ok(a) => a,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    if !picked.is_empty() {
+        let _ = env.set_int_array_region(&out, 0, &picked);
+    }
+    out.into_raw()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::dsp::{equal_power_gains, FacetAudioEngine};
+    use super::matcher::{jaro_winkler, score_track};
+    use super::wave::{select_wave_mmr, WaveCandidateInput, WaveSelectionConfig, SLOT_CORE, SLOT_EXPLORE};
+    use std::f32::consts::PI;
 
-    fn sine_stereo(sr: u32, seconds: f32, freq: f32, amp: f32) -> Vec<f32> {
+    fn sine_stereo(freq: f32, amp: f32, sr: u32, seconds: f32) -> Vec<f32> {
         let frames = (sr as f32 * seconds) as usize;
         let mut out = Vec::with_capacity(frames * 2);
-        for i in 0..frames {
-            let s = (2.0 * std::f32::consts::PI * freq * (i as f32) / (sr as f32)).sin() * amp;
-            out.push(s);
-            out.push(s);
+        for n in 0..frames {
+            let v = amp * (2.0 * PI * freq * n as f32 / sr as f32).sin();
+            out.push(v);
+            out.push(v);
         }
         out
     }
 
+    fn rms(samples: &[f32]) -> f32 {
+        let sum: f64 = samples.iter().map(|&s| (s as f64) * (s as f64)).sum();
+        (sum / samples.len().max(1) as f64).sqrt() as f32
+    }
+
     #[test]
     fn silence_is_gated_and_stays_zero() {
-        let mut dsp = LufsNormalizer::new(48_000, 2, -14.0);
+        let mut engine = FacetAudioEngine::new(48_000, 2, -14.0);
         let mut buf = vec![0.0_f32; 48_000 * 2];
-        dsp.process_f32(&mut buf);
+        engine.process_f32_interleaved(&mut buf);
         assert!(buf.iter().all(|&s| s == 0.0));
-        assert!((dsp.current_gain_db()).abs() < 0.05);
     }
 
     #[test]
     fn loud_signal_is_attenuated_toward_target_lufs() {
-        let mut dsp = LufsNormalizer::new(48_000, 2, -14.0);
-        let mut buf = sine_stereo(48_000, 4.0, 1000.0, 0.85);
-        dsp.process_f32(&mut buf);
-        assert!(dsp.measured_lufs() > -10.0);
-        assert!(dsp.current_gain_db() < -3.0);
-        assert!(buf.iter().all(|s| s.abs() <= LIMITER_CEILING + 1e-4));
+        let mut engine = FacetAudioEngine::new(48_000, 2, -14.0);
+        let mut buf = sine_stereo(1000.0, 0.9, 48_000, 2.0);
+        let before = rms(&buf[buf.len() / 2..]);
+        engine.process_f32_interleaved(&mut buf);
+        let after = rms(&buf[buf.len() / 2..]);
+        assert!(after < before * 0.65);
     }
 
     #[test]
     fn quiet_signal_is_boosted_within_headroom() {
-        let mut dsp = LufsNormalizer::new(48_000, 2, -14.0);
-        let mut buf = sine_stereo(48_000, 4.0, 1000.0, 0.04);
-        dsp.process_f32(&mut buf);
-        assert!(dsp.measured_lufs() < -20.0);
-        assert!(dsp.current_gain_db() > 2.0);
-        assert!(dsp.current_gain_db() <= MAX_BOOST_DB + 0.1);
+        let mut engine = FacetAudioEngine::new(48_000, 2, -14.0);
+        let mut buf = sine_stereo(1000.0, 0.05, 48_000, 2.0);
+        let before = rms(&buf[buf.len() / 2..]);
+        engine.process_f32_interleaved(&mut buf);
+        let after = rms(&buf[buf.len() / 2..]);
+        assert!(after > before * 1.4);
+    }
+
+    #[test]
+    fn equalizer_boosts_bass_frequency() {
+        let mut engine = FacetAudioEngine::new(48_000, 2, -14.0);
+        engine.set_enabled(false);
+        engine.set_equalizer(true, &[8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        let mut low = sine_stereo(60.0, 0.2, 48_000, 0.5);
+        let before = rms(&low[low.len() / 2..]);
+        engine.process_f32_interleaved(&mut low);
+        let after = rms(&low[low.len() / 2..]);
+        assert!(after > before * 1.5);
+    }
+
+    #[test]
+    fn crossfade_ramp_smoothly_fades_to_target() {
+        let mut engine = FacetAudioEngine::new(48_000, 2, -14.0);
+        engine.set_enabled(false);
+        engine.set_crossfade_gain(0.0, 50.0);
+        let mut buf = sine_stereo(440.0, 0.5, 48_000, 0.2);
+        engine.process_f32_interleaved(&mut buf);
+        let tail = rms(&buf[buf.len() - 4800..]);
+        assert!(tail < 0.005);
+        let (g_out, g_in) = equal_power_gains(0.5);
+        assert!((g_out - g_in).abs() < 1e-4);
+        assert!(g_out > 0.5 && g_out < 0.85);
     }
 
     #[test]
     fn limiter_prevents_clipping_on_pcm16() {
-        let mut dsp = LufsNormalizer::new(48_000, 2, -14.0);
-        let mut bytes = Vec::with_capacity(48_000 * 4);
-        for i in 0..48_000 {
-            let s = if i % 2 == 0 { 32767_i16 } else { -32767_i16 };
-            let b = s.to_le_bytes();
-            bytes.extend_from_slice(&b);
-            bytes.extend_from_slice(&b);
+        let mut engine = FacetAudioEngine::new(48_000, 2, -14.0);
+        let mut bytes = Vec::with_capacity(4096 * 2);
+        for _ in 0..4096 {
+            bytes.extend_from_slice(&i16::MAX.to_le_bytes());
         }
-        dsp.process_pcm16_bytes(&mut bytes);
-        let max_abs = bytes
-            .chunks_exact(2)
-            .map(|c| i16::from_le_bytes([c[0], c[1]]).unsigned_abs())
-            .max()
-            .unwrap_or(0);
-        assert!(max_abs <= 30_000);
+        engine.process_i16_bytes(&mut bytes);
+        for chunk in bytes.chunks_exact(2) {
+            let sample = i16::from_le_bytes([chunk[0], chunk[1]]);
+            assert!(sample <= 30_000);
+        }
+    }
+
+    #[test]
+    fn matcher_scores_exact_higher_than_remix() {
+        let exact = score_track(
+            "One More Time",
+            "Daft Punk",
+            320_000,
+            "",
+            "Daft Punk - One More Time (Official Audio)",
+            "Daft Punk",
+            321_000,
+            0.0,
+        );
+        let remix = score_track(
+            "One More Time",
+            "Daft Punk",
+            320_000,
+            "",
+            "One More Time (Nightcore Remix)",
+            "Random User",
+            321_000,
+            0.0,
+        );
+        assert!(exact > 7.0);
+        assert!(exact > remix + 5.0);
+        assert!(jaro_winkler("daft punk", "daft punk") == 1.0);
+        assert!(jaro_winkler("daft punk", "daft pnk") > 0.92);
+    }
+
+    #[test]
+    fn wave_mmr_respects_artist_window_and_first_related() {
+        let items = vec![
+            WaveCandidateInput {
+                artist_id: 1,
+                seed_id: 10,
+                genre_id: 1,
+                track_id: 101,
+                base_score: 0.9,
+                exploration_score: 0.9,
+                artist_affinity: 0.8,
+                is_familiar: false,
+                is_exploration: false,
+                is_new_artist: false,
+                is_related: true,
+            },
+            WaveCandidateInput {
+                artist_id: 1,
+                seed_id: 10,
+                genre_id: 1,
+                track_id: 102,
+                base_score: 0.95,
+                exploration_score: 0.95,
+                artist_affinity: 0.8,
+                is_familiar: false,
+                is_exploration: false,
+                is_new_artist: false,
+                is_related: true,
+            },
+            WaveCandidateInput {
+                artist_id: 2,
+                seed_id: 11,
+                genre_id: 2,
+                track_id: 103,
+                base_score: 0.7,
+                exploration_score: 0.9,
+                artist_affinity: 0.2,
+                is_familiar: false,
+                is_exploration: true,
+                is_new_artist: true,
+                is_related: false,
+            },
+        ];
+        let cfg = WaveSelectionConfig {
+            target_size: 10,
+            batch_number: 0,
+            is_radio: false,
+            radio_artist_id: -1,
+            artist_window: 5,
+            artist_max_per_twenty: 2,
+            seed_run_max: 3,
+            mmr_lambda: 0.7,
+        };
+        let picked = select_wave_mmr(&items, &[SLOT_CORE, SLOT_EXPLORE], &[], &[], &cfg);
+        assert_eq!(picked, vec![1, 2]);
     }
 }

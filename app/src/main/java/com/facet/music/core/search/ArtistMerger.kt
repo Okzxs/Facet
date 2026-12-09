@@ -1,5 +1,7 @@
 package com.facet.music.core.search
 
+import com.facet.music.core.rust.FacetRustCore
+
 import com.facet.music.data.model.Artist
 import java.text.Normalizer
 import java.util.Locale
@@ -79,6 +81,9 @@ object ArtistMerger {
     }
 
     fun jaroWinkler(a: String, b: String): Double {
+        if (FacetRustCore.isAvailable) {
+            return FacetRustCore.nativeJaroWinkler(a, b)
+        }
         if (a == b) return 1.0
         if (a.isEmpty() || b.isEmpty()) return 0.0
         val matchDistance = (maxOf(a.length, b.length) / 2 - 1).coerceAtLeast(0)
