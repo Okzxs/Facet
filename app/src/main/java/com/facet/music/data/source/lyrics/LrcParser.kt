@@ -1,5 +1,6 @@
 package com.facet.music.data.source.lyrics
 
+import com.facet.music.core.rust.FacetRustCore
 import com.facet.music.data.model.LyricLine
 import com.facet.music.data.model.LyricsResult
 import java.util.regex.Pattern
@@ -27,6 +28,13 @@ object LrcParser {
     }
 
     private fun parseSynced(text: String): LyricsResult? {
+        FacetRustCore.parseLrc(text)?.let { nativeLines ->
+            return if (nativeLines.isNotEmpty()) {
+                LyricsResult(lines = nativeLines, isSynced = true)
+            } else {
+                null
+            }
+        }
         val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
         val rows = normalized.split("\n")
         var offset = 0L

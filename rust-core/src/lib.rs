@@ -1,14 +1,19 @@
+mod audio_tag;
 mod dsp;
+mod lyrics;
 mod matcher;
 mod wave;
 
+use audio_tag::analyze_and_tag_file;
 use dsp::{equal_power_gains, FacetAudioEngine, DEFAULT_TARGET_LUFS, EQ_BAND_COUNT};
 use jni::objects::{
-    JBooleanArray, JByteBuffer, JClass, JDoubleArray, JFloatArray, JIntArray, JString,
+    JBooleanArray, JByteArray, JByteBuffer, JClass, JDoubleArray, JFloatArray, JIntArray, JString,
 };
-use jni::sys::{jboolean, jdouble, jfloat, jfloatArray, jint, jintArray, jlong, JNI_TRUE};
+use jni::sys::{jboolean, jdouble, jfloat, jfloatArray, jint, jintArray, jlong, jstring, JNI_TRUE};
 use jni::JNIEnv;
+use lyrics::{lines_to_json, parse_elrc, parse_lrc, parse_ttml, synthesize_words, words_to_json};
 use matcher::{jaro_winkler, score_track};
+use std::path::Path;
 use wave::{select_wave_mmr, WaveCandidateInput, WaveSelectionConfig};
 
 #[no_mangle]
@@ -422,9 +427,110 @@ pub extern "system" fn Java_com_facet_music_core_rust_FacetRustCore_nativeSelect
     out.into_raw()
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_rust_FacetRustCore_nativeParseLrc(
+    mut env: JNIEnv,
+    _class: JClass,
+    input: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, &input);
+    let json = lines_to_json(&parse_lrc(&raw));
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_rust_FacetRustCore_nativeParseElrc(
+    mut env: JNIEnv,
+    _class: JClass,
+    input: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, &input);
+    let json = lines_to_json(&parse_elrc(&raw));
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_rust_FacetRustCore_nativeParseTtml(
+    mut env: JNIEnv,
+    _class: JClass,
+    input: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, &input);
+    let json = lines_to_json(&parse_ttml(&raw));
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_rust_FacetRustCore_nativeSynthesizeWords(
+    mut env: JNIEnv,
+    _class: JClass,
+    text: JString,
+    line_start_ms: jlong,
+    sung_until_ms: jlong,
+    next_line_start_ms: jlong,
+) -> jstring {
+    let raw = read_jstring(&mut env, &text);
+    let json = words_to_json(&synthesize_words(
+        &raw,
+        line_start_ms,
+        sung_until_ms,
+        next_line_start_ms,
+    ));
+    env.new_string(json)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_rust_FacetRustCore_nativeAnalyzeAndTagFile(
+    mut env: JNIEnv,
+    _class: JClass,
+    file_path: JString,
+    title: JString,
+    artist: JString,
+    artwork: JByteArray,
+    artwork_mime: JString,
+) -> jfloatArray {
+    let path_str = read_jstring(&mut env, &file_path);
+    let title_str = read_jstring(&mut env, &title);
+    let artist_str = read_jstring(&mut env, &artist);
+    let mime_str = read_jstring(&mut env, &artwork_mime);
+    let art_bytes = if artwork.is_null() {
+        None
+    } else {
+        env.convert_byte_array(&artwork).ok()
+    };
+    let Some(result) = analyze_and_tag_file(
+        Path::new(&path_str),
+        &title_str,
+        &artist_str,
+        art_bytes.as_deref(),
+        &mime_str,
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let arr = match env.new_float_array(3) {
+        Ok(a) => a,
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let _ = env.set_float_array_region(
+        &arr,
+        0,
+        &[result.replay_gain_db, result.track_peak, result.bpm],
+    );
+    arr.into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::dsp::{equal_power_gains, FacetAudioEngine};
+    use super::lyrics::{parse_elrc, parse_lrc, parse_ttml, synthesize_words};
     use super::matcher::{jaro_winkler, score_track};
     use super::wave::{select_wave_mmr, WaveCandidateInput, WaveSelectionConfig, SLOT_CORE, SLOT_EXPLORE};
     use std::f32::consts::PI;
@@ -609,5 +715,40 @@ mod tests {
         };
         let picked = select_wave_mmr(&items, &[SLOT_CORE, SLOT_EXPLORE], &[], &[], &cfg);
         assert_eq!(picked, vec![1, 2]);
+    }
+
+    #[test]
+    fn lyrics_parsers_handle_lrc_elrc_ttml_and_synthesis() {
+        let lrc = "[offset:500]\n[00:01.00][00:10.50]Hello <00:01.20>world\n";
+        let parsed_lrc = parse_lrc(lrc);
+        assert_eq!(parsed_lrc.len(), 2);
+        assert_eq!(parsed_lrc[0].time_ms, 500);
+        assert_eq!(parsed_lrc[0].text, "Hello world");
+        assert_eq!(parsed_lrc[1].time_ms, 10_000);
+
+        let elrc = "[00:01.00]<00:01.00>Hel<00:01.20>lo <00:01.50>world\n[00:03.00]<00:03.00>Next";
+        let parsed_elrc = parse_elrc(elrc);
+        assert_eq!(parsed_elrc.len(), 2);
+        assert_eq!(parsed_elrc[0].words.len(), 2);
+        assert_eq!(parsed_elrc[0].words[0].text, "Hello");
+        assert_eq!(parsed_elrc[0].words[0].syllables.len(), 2);
+
+        let ttml = "<tt><head><metadata><ttm:agent xml:id=\"v1\" type=\"person\"/><ttm:agent xml:id=\"v2\" type=\"person\"/></metadata></head><body><div><p begin=\"1.0s\" end=\"3.0s\" ttm:agent=\"v1\"><span begin=\"1.0s\" end=\"1.5s\">One </span><span begin=\"1.5s\" end=\"2.5s\">two</span><span ttm:role=\"x-bg\"><span begin=\"2.0s\" end=\"2.8s\">echo</span></span></p><p begin=\"4.0s\" end=\"5.0s\" ttm:agent=\"v2\">Reply</p></div></body></tt>";
+        let parsed_ttml = parse_ttml(ttml);
+        assert_eq!(parsed_ttml.len(), 2);
+        assert_eq!(parsed_ttml[0].words.len(), 2);
+        assert!(parsed_ttml[0].background.is_some());
+        assert!(!parsed_ttml[0].align_end);
+        assert!(parsed_ttml[1].align_end);
+
+        let ttml_unclosed = "<tt><body><div><p begin=\"1.0s\" end=\"2.0s\"><span begin=\"1.0s\" end=\"2.0s\">a < b</span></p></div></body></tt>";
+        let parsed_unclosed = parse_ttml(ttml_unclosed);
+        assert_eq!(parsed_unclosed.len(), 1);
+        assert_eq!(parsed_unclosed[0].text, "a < b");
+
+        let synth = synthesize_words("Feel the rhythm", 1000, -1, 4000);
+        assert_eq!(synth.len(), 3);
+        assert_eq!(synth[0].start_ms, 1000);
+        assert!(synth[2].end_ms > synth[0].start_ms);
     }
 }

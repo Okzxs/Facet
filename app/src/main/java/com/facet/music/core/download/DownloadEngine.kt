@@ -1,6 +1,7 @@
 package com.facet.music.core.download
 
 import androidx.media3.common.MimeTypes
+import com.facet.music.core.rust.FacetRustCore
 import com.facet.music.data.model.AudioStreamResult
 import com.facet.music.data.model.Track
 import kotlinx.coroutines.CancellationException
@@ -66,7 +67,9 @@ internal class DownloadEngine(
                 val bytes = downloadToFile(resolved.streamUrl, tempFile)
                 if (bytes == 0L) throw DownloadException("empty_file")
                 moveAtomically(tempFile, targetFile)
-                if (mimeType == MimeTypes.AUDIO_MPEG) {
+                val canTag = mimeType == MimeTypes.AUDIO_MPEG ||
+                    (FacetRustCore.isAvailable && (mimeType == MimeTypes.AUDIO_MP4 || mimeType == MimeTypes.AUDIO_AAC || mimeType == MimeTypes.AUDIO_OGG))
+                if (canTag) {
                     runCatching { applyId3Tags(track, targetFile) }
                 }
             } catch (e: CancellationException) {

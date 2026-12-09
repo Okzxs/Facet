@@ -1,8 +1,14 @@
 # PROGRESS.md — История разработки
 
-## Последнее обновление: 09.12.2026 (сессия 113, ветка `v2-redesign`)
+## Последнее обновление: 09.12.2026 (сессия 114, ветка `v2-redesign`)
 
 ---
+
+## Ветка `v2-redesign`: Rust парсер LRC/ELRC/TTML + синтезатор слов, офлайн ReplayGain/BPM (`symphonia`) и запись тегов (`lofty`) + полный `/ponytail-audit` (09.12.2026)
+
+- **Парсер/синтезатор текстов на Rust (`rust-core/src/lyrics.rs`, `FacetRustCore.kt`, `LrcParser.kt`, `EnhancedLrcParser.kt`, `TtmlParser.kt`, `PlayerLyrics.kt`).** Перенесены на побайтовый UTF-8 срез-парсер без `Regex` и без Java DOM `DocumentBuilderFactory`: парсинг LRC (с `[offset:...]`, множественными таймстампами и вырезкой inline-тегов), Enhanced LRC (с декодером сущностей и слоговой склейкой с учётом CJK/Thai), TTML (агенты, `x-bg`, `x-translation`/`x-roman`, выравнивание `Start`/`End`, защита от незакрытого `<` в тексте) и синтезатор пословных таймингов `synthesizeWordTimings`.
+- **Офлайн-анализ ReplayGain / BPM и запись тегов на Rust (`rust-core/src/audio_tag.rs`, `rust-core/Cargo.toml`, `Id3Writer.kt`, `DownloadEngine.kt`).** Подключены `symphonia 0.5.5` (MP3, AAC, MP4, OGG, Vorbis, MKV, PCM) и `lofty 0.22.4` (ID3v2, MP4 atoms, Vorbis Comments). При скачивании треков (`.mp3`, `.m4a`, `.aac`, `.ogg`) нативно вычисляются K-взвешенный ReplayGain (`-14 LUFS`), пик и BPM (onset envelope + автокорреляция `60..190 BPM`), и записываются `Title`, `Artist`, `CoverFront`, `TBPM`, `REPLAYGAIN_TRACK_GAIN` и `REPLAYGAIN_TRACK_PEAK`. В `audio_tag.rs` добавлена динамическая переаллокация `SampleBuffer` под переменный размер фреймов, а в `Id3Writer.kt` Kotlin ID3v2-фолбэк ограничен строго `.mp3`-файлами.
+- **Проверка и аудит.** `cargo test` — **10/10 passed**, 0 warnings; `arm64-v8a` (2.9 МБ) + `armeabi-v7a` (2.3 МБ); `testDebugUnitTest` — **520/520 passed (0 failures, 1 skipped)**; проведён полный аудит репозитория (`/ponytail-audit` + `/ponytail-review`), 3 бага в новом Rust-коде закрыты до коммита, остальные находки сведены в ранжированный отчёт. Release локально не собирался.
 
 ## Ветка `v2-redesign`: фиксы перемотки, кнопки «Назад» (<15с/≥15с), переключения EQ/вариаций и скачка громкости в Rust DSP (09.12.2026)
 

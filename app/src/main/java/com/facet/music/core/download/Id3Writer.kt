@@ -1,5 +1,7 @@
 package com.facet.music.core.download
 
+import android.util.Log
+import com.facet.music.core.rust.FacetRustCore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
@@ -24,6 +26,27 @@ object Id3Writer {
         artworkMime: String = "image/jpeg",
     ): Boolean {
         if (!file.exists() || file.length() == 0L) return false
+
+        if (FacetRustCore.isAvailable) {
+            val metrics = runCatching {
+                FacetRustCore.nativeAnalyzeAndTagFile(
+                    filePath = file.absolutePath,
+                    title = title,
+                    artist = artist,
+                    artwork = artwork,
+                    artworkMime = artworkMime,
+                )
+            }.getOrNull()
+            if (metrics != null && metrics.size >= 3) {
+                Log.d(
+                    "Id3Writer",
+                    "Rust tag+analysis ok: file=${file.name} rg=${metrics[0]}dB peak=${metrics[1]} bpm=${metrics[2]}",
+                )
+                return true
+            }
+        }
+
+        if (!file.name.endsWith(".mp3", ignoreCase = true)) return false
 
         val temp = File(file.parentFile, file.name + ".tags")
         return try {

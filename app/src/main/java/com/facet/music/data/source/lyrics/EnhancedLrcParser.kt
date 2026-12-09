@@ -1,5 +1,6 @@
 package com.facet.music.data.source.lyrics
 
+import com.facet.music.core.rust.FacetRustCore
 import com.facet.music.data.model.LyricLine
 
 object EnhancedLrcParser {
@@ -8,6 +9,7 @@ object EnhancedLrcParser {
     private val WORD = Regex("""<(\d{1,3}):(\d{2})[.:](\d{2,3})>([^<]*)""")
 
     fun parse(lrc: String): List<LyricLine> {
+        FacetRustCore.parseElrc(lrc)?.let { return it }
         val rows = lrc.lineSequence()
             .mapNotNull { line -> LINE.matchEntire(line.trim()) }
             .map { match ->

@@ -1,5 +1,6 @@
 package com.facet.music.data.source.lyrics
 
+import com.facet.music.core.rust.FacetRustCore
 import com.facet.music.data.model.LyricLine
 import com.facet.music.data.model.LyricSyllable
 import com.facet.music.data.model.LyricWord
@@ -16,7 +17,9 @@ object TtmlParser {
     private val SKIPPED_ROLES = setOf("x-translation", "x-roman")
     private const val BACKGROUND_ROLE = "x-bg"
 
-    fun parse(ttml: String): List<LyricLine> = runCatching {
+    fun parse(ttml: String): List<LyricLine> {
+        FacetRustCore.parseTtml(ttml)?.let { return it }
+        return runCatching {
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = false
             harden("http://apache.org/xml/features/disallow-doctype-decl")
@@ -38,6 +41,7 @@ object TtmlParser {
         sung.mapIndexed { index, (line, _) -> line.copy(alignment = sides[index]) }
             
     }.getOrDefault(emptyList())
+    }
 
     private fun DocumentBuilderFactory.harden(feature: String, value: Boolean = true) {
         runCatching { setFeature(feature, value) }

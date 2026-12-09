@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.sp
 import android.content.Intent
 import coil3.compose.AsyncImage
 import com.facet.music.R
+import com.facet.music.core.rust.FacetRustCore
 import com.facet.music.data.model.LyricLine
 import com.facet.music.data.model.LyricWord
 import com.facet.music.data.model.LyricsResult
@@ -179,6 +180,12 @@ fun buildLyricsData(result: LyricsResult): LyricsData {
 }
 
 internal fun synthesizeWordTimings(line: LyricLine, nextLineStartMs: Long?): List<LyricWord> {
+    FacetRustCore.synthesizeWords(
+        text = line.text,
+        lineStartMs = line.timeMs,
+        sungUntilMs = line.sungUntilMs,
+        nextLineStartMs = nextLineStartMs,
+    )?.let { return it }
     val tokens = line.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
     if (tokens.isEmpty()) return emptyList()
     val startMs = line.timeMs.coerceAtLeast(0L)
