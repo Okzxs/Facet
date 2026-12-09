@@ -199,7 +199,8 @@ class PlayerController @Inject constructor(
 
     private suspend fun awaitPlayer(): Player? = connection.connect()
 
-    private fun defaultMime(track: Track): String = TrackMediaItem.defaultMimeType(track)
+    private fun defaultMime(track: Track): String =
+        playbackResolver.cached(track.id)?.mimeType ?: TrackMediaItem.defaultMimeType(track)
 
     private fun mediaItems(queue: List<Track>): List<MediaItem> =
         queue.map { track -> TrackMediaItem.create(track, defaultMime(track)) }
@@ -419,8 +420,15 @@ class PlayerController @Inject constructor(
             val player = awaitPlayer() ?: return@launch
             val stream = playbackResolver.resolve(track).getOrNull()
             val mime = stream?.mimeType ?: defaultMime(track)
-            player.replaceMediaItem(index, TrackMediaItem.create(track, mime))
-            player.seekTo(index, position)
+            val currentMime = runCatching {
+                player.getMediaItemAt(index).localConfiguration?.mimeType
+            }.getOrNull()
+            if (stream?.isHls == true && currentMime != mime) {
+                player.setMediaItems(mediaItems(nextQueue, index, mime), index, position)
+            } else {
+                player.replaceMediaItem(index, TrackMediaItem.create(track, mime))
+                player.seekTo(index, position)
+            }
             applySourceSubstitution(track, stream)
             player.prepare()
             player.play()
@@ -440,9 +448,41 @@ class PlayerController @Inject constructor(
     fun playNext(loop: Boolean = false) {
         scope.launch {
             val player = awaitPlayer() ?: return@launch
+            val queue = _state.value.queue
             when {
-                player.hasNextMediaItem() -> player.seekToNextMediaItem()
-                loop || _state.value.repeatMode == RepeatMode.ALL -> player.seekTo(0, 0L)
+                player.hasNextMediaItem() -> {
+                    val nextIndex = (player.currentMediaItemIndex + 1).coerceAtMost(player.mediaItemCount - 1)
+                    val nextTrack = queue.getOrNull(nextIndex)
+                    val stream = nextTrack?.let { playbackResolver.resolve(it).getOrNull() }
+                    val nextMime = runCatching {
+                        player.getMediaItemAt(nextIndex).localConfiguration?.mimeType
+                    }.getOrNull()
+                    if (stream != null && stream.isHls && nextMime != stream.mimeType && queue.isNotEmpty()) {
+                        player.setMediaItems(
+                            mediaItems(queue, nextIndex, stream.mimeType),
+                            nextIndex,
+                            0L,
+                        )
+                        applySourceSubstitution(nextTrack, stream)
+                    } else {
+                        if (stream != null) applyMime(player, nextIndex, stream.mimeType)
+                        player.seekToNextMediaItem()
+                    }
+                }
+                loop || _state.value.repeatMode == RepeatMode.ALL -> {
+                    val firstTrack = queue.firstOrNull()
+                    val stream = firstTrack?.let { playbackResolver.resolve(it).getOrNull() }
+                    val firstMime = runCatching {
+                        player.getMediaItemAt(0).localConfiguration?.mimeType
+                    }.getOrNull()
+                    if (stream != null && stream.isHls && firstMime != stream.mimeType && queue.isNotEmpty()) {
+                        player.setMediaItems(mediaItems(queue, 0, stream.mimeType), 0, 0L)
+                        applySourceSubstitution(firstTrack, stream)
+                    } else {
+                        if (stream != null) applyMime(player, 0, stream.mimeType)
+                        player.seekTo(0, 0L)
+                    }
+                }
                 else -> return@launch
             }
             player.prepare()
@@ -461,22 +501,44 @@ class PlayerController @Inject constructor(
             }
             when {
                 player.hasPreviousMediaItem() -> {
+                    val queue = _state.value.queue
                     val prevIndex = (player.currentMediaItemIndex - 1).coerceAtLeast(0)
-                    val prevTrack = _state.value.queue.getOrNull(prevIndex)
-                    if (prevTrack != null) {
-                        val stream = playbackResolver.resolve(prevTrack).getOrNull()
-                        applyMime(player, prevIndex, stream?.mimeType)
+                    val prevTrack = queue.getOrNull(prevIndex)
+                    val stream = prevTrack?.let { playbackResolver.resolve(it).getOrNull() }
+                    val prevMime = runCatching {
+                        player.getMediaItemAt(prevIndex).localConfiguration?.mimeType
+                    }.getOrNull()
+                    if (stream != null && stream.isHls && prevMime != stream.mimeType && queue.isNotEmpty()) {
+                        player.setMediaItems(
+                            mediaItems(queue, prevIndex, stream.mimeType),
+                            prevIndex,
+                            0L,
+                        )
+                        applySourceSubstitution(prevTrack, stream)
+                    } else {
+                        if (stream != null) applyMime(player, prevIndex, stream.mimeType)
+                        player.seekToPreviousMediaItem()
                     }
-                    player.seekToPreviousMediaItem()
                 }
                 _state.value.repeatMode == RepeatMode.ALL -> {
+                    val queue = _state.value.queue
                     val lastIndex = (player.mediaItemCount - 1).coerceAtLeast(0)
-                    val lastTrack = _state.value.queue.getOrNull(lastIndex)
-                    if (lastTrack != null) {
-                        val stream = playbackResolver.resolve(lastTrack).getOrNull()
-                        applyMime(player, lastIndex, stream?.mimeType)
+                    val lastTrack = queue.getOrNull(lastIndex)
+                    val stream = lastTrack?.let { playbackResolver.resolve(it).getOrNull() }
+                    val lastMime = runCatching {
+                        player.getMediaItemAt(lastIndex).localConfiguration?.mimeType
+                    }.getOrNull()
+                    if (stream != null && stream.isHls && lastMime != stream.mimeType && queue.isNotEmpty()) {
+                        player.setMediaItems(
+                            mediaItems(queue, lastIndex, stream.mimeType),
+                            lastIndex,
+                            0L,
+                        )
+                        applySourceSubstitution(lastTrack, stream)
+                    } else {
+                        if (stream != null) applyMime(player, lastIndex, stream.mimeType)
+                        player.seekTo(lastIndex, 0L)
                     }
-                    player.seekTo(lastIndex, 0L)
                 }
                 else -> player.seekTo(0L)
             }
@@ -709,18 +771,27 @@ class PlayerController @Inject constructor(
                 val fresh = playbackResolver.resolve(track).getOrNull()
                 if (generation != playbackGeneration) return@launch
                 val activePlayer = attachedPlayer ?: return@launch
+                val queue = _state.value.queue
                 val idx = activePlayer.currentMediaItemIndex
                 if (idx in 0 until activePlayer.mediaItemCount) {
                     val targetMime = fresh?.mimeType ?: defaultMime(track)
                     val currentMime = runCatching {
                         activePlayer.getMediaItemAt(idx).localConfiguration?.mimeType
                     }.getOrNull()
-                    if (currentMime != targetMime) {
-                        activePlayer.replaceMediaItem(idx, TrackMediaItem.create(track, targetMime))
-                    }
                     val safePos = clampSeekPosition(savedPos, track.durationMs)
-                    if (safePos > 0L) {
-                        activePlayer.seekTo(idx, safePos)
+                    if ((fresh?.isHls == true || currentMime != targetMime) && queue.isNotEmpty() && idx in queue.indices) {
+                        activePlayer.setMediaItems(
+                            mediaItems(queue, idx, targetMime),
+                            idx,
+                            safePos,
+                        )
+                    } else {
+                        if (currentMime != targetMime) {
+                            activePlayer.replaceMediaItem(idx, TrackMediaItem.create(track, targetMime))
+                        }
+                        if (safePos > 0L) {
+                            activePlayer.seekTo(idx, safePos)
+                        }
                     }
                 }
                 activePlayer.prepare()
