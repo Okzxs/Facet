@@ -1049,7 +1049,7 @@ fun PlayerScreen(
                         accentColor = coverAccent,
                         onAccentColor = onCoverAccent,
                         onPlayPause = { viewModel.togglePlayPause() },
-                        onPrev = { viewModel.playPrevious(force = true) },
+                        onPrev = { viewModel.playPrevious(force = false) },
                         onNext = { viewModel.playNext() },
                         onSpeedClick = { viewModel.cyclePlaybackSpeed() },
                         onQueueClick = { showQueueSheet = true },

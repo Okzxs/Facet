@@ -1,8 +1,18 @@
 # PROGRESS.md — История разработки
 
-## Последнее обновление: 09.12.2026 (сессия 112, ветка `v2-redesign`)
+## Последнее обновление: 09.12.2026 (сессия 113, ветка `v2-redesign`)
 
 ---
+
+## Ветка `v2-redesign`: фиксы перемотки, кнопки «Назад» (<15с/≥15с), переключения EQ/вариаций и скачка громкости в Rust DSP (09.12.2026)
+
+- **Убран скачок громкости при перемотке, смене вариаций (Speed Up / Nightcore / Slowed) и детюне (`rust-core/src/dsp.rs`, `rust-core/src/lib.rs`, `RustAudioDsp.kt`, `RustLoudnessAudioProcessor.kt`).** В Rust DSP разделены `reset_filters()` (сбрасывает только `z1/z2` биквадратов, сохраняя `mean_square_ema`, `current_gain`, `target_gain` и `measured_lufs`) и полный `reset()`. В `onFlush()` теперь вызывается `nativeResetFilters()`, поэтому сброс аудиопайплайна ExoPlayer при перемотке или изменении speed/pitch больше не подбрасывает громкость к `1.0`. Добавлена защита биквадратов EQ от `NaN/Inf`, сброс фильтров при включении EQ и юнит-тест `reset_filters_preserves_lufs_gain_without_volume_jump`.
+- **Исправлены ложные скипы при немедленной перемотке, выборе пресета EQ и переключении вариаций (`PlayerController.kt`, `MusicService.kt`, `CrossfadeEngine.kt`).**
+  - В `PlayerController`: добавлен `pendingSeekMs` — перемотка во время `resolving` / до `STATE_READY` откладывается и применяется к текущему треку после готовности, а цель зажимается в `0..(duration - 500ms)`. При `UnrecognizedInputFormatException` и HTTP `401/403/404/410` (протухший HLS/стрим URL, подтверждено логами SM-A266B) `handlePlayerError` перерезолвит текущий трек, обновляет `mimeType` через `replaceMediaItem` и продолжает с сохранённой позиции вместо немедленного скипа на следующий трек.
+  - В `MusicService`: `skipSilenceEnabled` применяется только при фактическом изменении значения (выбор пресета EQ больше не трогает аудиопайплайн), а `onPlaybackParametersChanged` и `DISCONTINUITY_REASON_SEEK_ADJUSTMENT` отменяют активный кроссфейд.
+  - В `CrossfadeEngine`: армирование разрешено только в `STATE_READY`, остаток трека пересчитывается с учётом `playbackParameters.speed`, и `standby.volume = 0f` держится до старта фейда. Добавлено диагностическое логирование (`FacetPlayback`, `PlayerController`, `CrossfadeEngine`).
+- **Восстановлено единое правило 15 секунд для кнопки «Назад» (`PlayerScreen.kt`, `PlayerController.kt`, `MusicService.kt`, `PlayerControllerQueueTest.kt`).** Кнопка `onPrev` в плеере переведена с `force = true` на `force = false`, порог в `PlayerController` и `MusicService.wrapSessionPlayer.seekToPrevious()` выровнен с `3000L` на `15_000L` (`< 15 с` → предыдущий трек с предварительным обновлением `mimeType`, `≥ 15 с` → в начало текущего).
+- **Проверка.** `cargo test` — **9/9 passed**, 0 warnings; `testDebugUnitTest` — **520/520 passed (0 failures, 1 skipped)**; `assembleDebug` — BUILD SUCCESSFUL (SHA-256 `68da7ab0aa546b912a69781951c948aa8f42d2b59ea4d8651f639fd79560546a`). Повторная live-проверка после сборки не прогнана — устройство ушло из Wi-Fi ADB (`No route to host`). Release локально не собирался.
 
 ## Ветка `v2-redesign`: синхронное сворачивание плеера, перенос EQ/кроссфейда/матчера/MMR Волны на Rust и явные spring-анимации (09.12.2026)
 

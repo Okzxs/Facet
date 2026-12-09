@@ -314,9 +314,9 @@ class PlayerControllerQueueTest {
     }
 
     @Test
-    fun `previous restarts current track after three seconds`() = runTest {
+    fun `previous restarts current track after fifteen seconds`() = runTest {
         controller.setQueueAndPlay(tracks, 1)
-        position = 5_000L
+        position = 16_000L
 
         controller.playPrevious()
 
@@ -325,9 +325,9 @@ class PlayerControllerQueueTest {
     }
 
     @Test
-    fun `previous switches media item before three seconds`() = runTest {
+    fun `previous switches media item before fifteen seconds`() = runTest {
         controller.setQueueAndPlay(tracks, 1)
-        position = 1_000L
+        position = 10_000L
 
         controller.playPrevious()
 

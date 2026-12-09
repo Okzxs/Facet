@@ -256,7 +256,7 @@ impl FacetAudioEngine {
         self.reset();
     }
 
-    pub fn reset(&mut self) {
+    pub fn reset_filters(&mut self) {
         for i in 0..MAX_CHANNELS {
             self.shelf[i].reset();
             self.highpass[i].reset();
@@ -264,6 +264,10 @@ impl FacetAudioEngine {
                 self.eq_filters[i][b].reset();
             }
         }
+    }
+
+    pub fn reset(&mut self) {
+        self.reset_filters();
         self.mean_square_ema = 0.0;
         self.current_gain = 1.0;
         self.target_gain = 1.0;
@@ -281,10 +285,18 @@ impl FacetAudioEngine {
     }
 
     pub fn set_equalizer(&mut self, enabled: bool, bands_db: &[f32]) {
+        let was_enabled = self.eq_enabled;
         self.eq_enabled = enabled;
         for i in 0..EQ_BAND_COUNT {
             let db = bands_db.get(i).copied().unwrap_or(0.0).clamp(-12.0, 12.0);
             self.eq_bands_db[i] = db;
+        }
+        if !was_enabled && enabled {
+            for ch in 0..MAX_CHANNELS {
+                for b in 0..EQ_BAND_COUNT {
+                    self.eq_filters[ch][b].reset();
+                }
+            }
         }
         self.rebuild_eq_coeffs();
     }
@@ -400,14 +412,20 @@ impl FacetAudioEngine {
                 if self.eq_enabled {
                     for band in 0..EQ_BAND_COUNT {
                         x = self.eq_filters[c][band].process(x);
+                        if !x.is_finite() {
+                            x = 0.0;
+                            self.eq_filters[c][band].reset();
+                        }
                     }
                     samples[base + c] = x as f32;
                 }
                 if self.lufs_enabled {
                     let s1 = self.shelf[c].process(x);
                     let s2 = self.highpass[c].process(s1);
-                    let weight = if c >= 3 && ch >= 5 { 1.41 } else { 1.0 };
-                    frame_energy += weight * s2 * s2;
+                    if s2.is_finite() {
+                        let weight = if c >= 3 && ch >= 5 { 1.41 } else { 1.0 };
+                        frame_energy += weight * s2 * s2;
+                    }
                 }
             }
 
@@ -448,14 +466,20 @@ impl FacetAudioEngine {
                 if self.eq_enabled {
                     for band in 0..EQ_BAND_COUNT {
                         x = self.eq_filters[c][band].process(x);
+                        if !x.is_finite() {
+                            x = 0.0;
+                            self.eq_filters[c][band].reset();
+                        }
                     }
                 }
                 frame_buf[c] = x as f32;
                 if self.lufs_enabled {
                     let s1 = self.shelf[c].process(x);
                     let s2 = self.highpass[c].process(s1);
-                    let weight = if c >= 3 && ch >= 5 { 1.41 } else { 1.0 };
-                    frame_energy += weight * s2 * s2;
+                    if s2.is_finite() {
+                        let weight = if c >= 3 && ch >= 5 { 1.41 } else { 1.0 };
+                        frame_energy += weight * s2 * s2;
+                    }
                 }
             }
 

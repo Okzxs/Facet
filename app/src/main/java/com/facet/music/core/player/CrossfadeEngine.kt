@@ -1,6 +1,7 @@
 package com.facet.music.core.player
 
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -87,13 +88,14 @@ class CrossfadeEngine(
 
     private fun checkArm(fadeMs: Int) {
         val active = activePlayer() ?: return
-        if (!active.isPlaying) return
+        if (!active.isPlaying || active.playbackState != Player.STATE_READY) return
         if (active.repeatMode == Player.REPEAT_MODE_ONE) return
         val nextIndex = active.nextMediaItemIndex
         if (nextIndex == C.INDEX_UNSET || nextIndex !in 0 until active.mediaItemCount) return
         val duration = active.duration
         if (duration == C.TIME_UNSET || duration < fadeMs * 2L + MIN_TRACK_MARGIN_MS) return
-        val remaining = duration - active.currentPosition
+        val speed = active.playbackParameters.speed.coerceAtLeast(0.25f)
+        val remaining = ((duration - active.currentPosition) / speed).toLong()
         if (remaining > fadeMs + ARM_LEAD_MS || remaining <= MIN_START_REMAINING_MS) return
 
         val standby = acquireStandby() ?: return
@@ -107,6 +109,7 @@ class CrossfadeEngine(
 
         runCatching {
             standby.pause()
+            standby.volume = 0f
             setPlayerGain(standby, 0f, 0f)
             standby.repeatMode = active.repeatMode
             standby.shuffleModeEnabled = false
@@ -119,6 +122,7 @@ class CrossfadeEngine(
             armedNextMediaId = nextItem.mediaId
             handedOff = false
             phase = Phase.ARMED
+            Log.d(TAG, "ARMED next=${nextItem.mediaId} remainingMs=$remaining fadeMs=$fadeMs speed=$speed")
         }.onFailure {
             resetStandby(standby)
         }
@@ -127,7 +131,7 @@ class CrossfadeEngine(
     private fun checkStartFade(fadeMs: Int) {
         val out = outgoing ?: return cancelTransition()
         val into = incoming ?: return cancelTransition()
-        if (!out.isPlaying || out.repeatMode == Player.REPEAT_MODE_ONE) {
+        if (!out.isPlaying || out.playbackState != Player.STATE_READY || out.repeatMode == Player.REPEAT_MODE_ONE) {
             cancelTransition()
             return
         }
@@ -143,7 +147,8 @@ class CrossfadeEngine(
             cancelTransition()
             return
         }
-        val remaining = duration - out.currentPosition
+        val speed = out.playbackParameters.speed.coerceAtLeast(0.25f)
+        val remaining = ((duration - out.currentPosition) / speed).toLong()
         if (remaining > fadeMs + ARM_LEAD_MS + 1_500L) {
             cancelTransition()
             return
@@ -161,9 +166,11 @@ class CrossfadeEngine(
         fadeStartedAtMs = SystemClock.elapsedRealtime()
         runCatching {
             setPlayerGain(into, 0f, 0f)
+            into.volume = if (RustAudioDsp.isAvailable) 1f else 0f
             into.play()
         }.onSuccess {
             phase = Phase.FADING
+            Log.d(TAG, "FADING start activeFadeMs=$activeFadeMs next=$armedNextMediaId")
         }.onFailure {
             cancelTransition()
         }
@@ -231,6 +238,7 @@ class CrossfadeEngine(
     }
 
     private fun cancelTransition() {
+        Log.d(TAG, "CANCEL phase=$phase handedOff=$handedOff next=$armedNextMediaId")
         val out = outgoing
         val into = incoming
         if (handedOff) {
@@ -263,6 +271,7 @@ class CrossfadeEngine(
     }
 
     private companion object {
+        const val TAG = "CrossfadeEngine"
         const val WATCH_TICK_MS = 120L
         const val FADING_TICK_MS = 32L
         const val ARM_LEAD_MS = 2_800L

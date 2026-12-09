@@ -3,6 +3,7 @@ package com.facet.music.core.player
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -63,6 +64,9 @@ class PlayerController @Inject constructor(
     @Volatile
     private var errorPositionMs: Long = 0L
 
+    @Volatile
+    private var pendingSeekMs: Long? = null
+
     internal var nowMs: () -> Long = { System.currentTimeMillis() }
 
     private val _state = MutableStateFlow(PlayerState())
@@ -76,7 +80,21 @@ class PlayerController @Inject constructor(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val buffering = playbackState == Player.STATE_BUFFERING
-            if (playbackState == Player.STATE_READY) resolving = false
+            if (playbackState == Player.STATE_READY) {
+                resolving = false
+                val deferred = pendingSeekMs
+                if (deferred != null) {
+                    pendingSeekMs = null
+                    attachedPlayer?.let { p ->
+                        val dur = p.duration.takeIf { it > 0L }
+                            ?: _state.value.currentTrack?.durationMs?.takeIf { it > 0L }
+                            ?: 0L
+                        val target = clampSeekPosition(deferred, dur)
+                        Log.d(tag, "Applying deferred seek on READY: ${target}ms dur=${dur}ms")
+                        p.seekTo(target)
+                    }
+                }
+            }
             _state.update {
                 it.copy(
                     isLoading = buffering || resolving,
@@ -88,6 +106,7 @@ class PlayerController @Inject constructor(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            Log.d(tag, "onMediaItemTransition id=${mediaItem?.mediaId} reason=$reason")
             errorPositionMs = 0L
             errorStreak = 0
             formatRetries = 0
@@ -228,6 +247,7 @@ class PlayerController @Inject constructor(
         val effectiveIndex = if (_state.value.isShuffle) 0 else clampedIndex
 
         resolving = true
+        pendingSeekMs = null
         _state.update {
             it.copy(
                 queue = effectiveQueue,
@@ -251,10 +271,12 @@ class PlayerController @Inject constructor(
             if (generation != playbackGeneration) return@launch
             val stream = playbackResolver.resolve(effectiveQueue[effectiveIndex]).getOrNull()
             if (generation != playbackGeneration) return@launch
+            val startPos = pendingSeekMs?.let { clampSeekPosition(it, effectiveQueue[effectiveIndex].durationMs) } ?: 0L
+            pendingSeekMs = null
             player.setMediaItems(
                 mediaItems(effectiveQueue, effectiveIndex, stream?.mimeType),
                 effectiveIndex,
-                0L,
+                startPos,
             )
             player.repeatMode = repeatMode()
             player.shuffleModeEnabled = false
@@ -341,6 +363,7 @@ class PlayerController @Inject constructor(
         if (index !in queue.indices) return
         val generation = ++playbackGeneration
         resolving = true
+        pendingSeekMs = null
         _state.update { it.copy(isBuffering = true, isLoading = true, error = null) }
         scope.launch {
             val player = awaitPlayer() ?: run {
@@ -353,15 +376,17 @@ class PlayerController @Inject constructor(
             ensurePlayerQueue(player, queue, index)
             val stream = playbackResolver.resolve(queue[index]).getOrNull()
             if (generation != playbackGeneration) return@launch
+            val startPos = pendingSeekMs?.let { clampSeekPosition(it, queue[index].durationMs) } ?: 0L
+            pendingSeekMs = null
             if (stream != null) {
                 player.setMediaItems(
                     mediaItems(queue, index, stream.mimeType),
                     index,
-                    0L,
+                    startPos,
                 )
             }
             applySourceSubstitution(queue[index], stream)
-            player.seekTo(index, 0L)
+            player.seekTo(index, startPos)
             player.prepare()
             player.play()
             preloadNext()
@@ -428,14 +453,31 @@ class PlayerController @Inject constructor(
     fun playPrevious(force: Boolean = false) {
         scope.launch {
             val player = awaitPlayer() ?: return@launch
-            if (!force && player.currentPosition > 3000L) {
+            val pos = player.currentPosition
+            Log.d(tag, "playPrevious force=$force pos=$pos hasPrev=${player.hasPreviousMediaItem()} idx=${player.currentMediaItemIndex}")
+            if (!force && pos >= PREVIOUS_REWIND_MS) {
                 player.seekTo(0L)
                 return@launch
             }
             when {
-                player.hasPreviousMediaItem() -> player.seekToPreviousMediaItem()
-                _state.value.repeatMode == RepeatMode.ALL ->
-                    player.seekTo((player.mediaItemCount - 1).coerceAtLeast(0), 0L)
+                player.hasPreviousMediaItem() -> {
+                    val prevIndex = (player.currentMediaItemIndex - 1).coerceAtLeast(0)
+                    val prevTrack = _state.value.queue.getOrNull(prevIndex)
+                    if (prevTrack != null) {
+                        val stream = playbackResolver.resolve(prevTrack).getOrNull()
+                        applyMime(player, prevIndex, stream?.mimeType)
+                    }
+                    player.seekToPreviousMediaItem()
+                }
+                _state.value.repeatMode == RepeatMode.ALL -> {
+                    val lastIndex = (player.mediaItemCount - 1).coerceAtLeast(0)
+                    val lastTrack = _state.value.queue.getOrNull(lastIndex)
+                    if (lastTrack != null) {
+                        val stream = playbackResolver.resolve(lastTrack).getOrNull()
+                        applyMime(player, lastIndex, stream?.mimeType)
+                    }
+                    player.seekTo(lastIndex, 0L)
+                }
                 else -> player.seekTo(0L)
             }
             player.prepare()
@@ -641,18 +683,49 @@ class PlayerController @Inject constructor(
         val player = attachedPlayer
         errorPositionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
         val track = _state.value.currentTrack
+        val currentIdx = player?.currentMediaItemIndex ?: _state.value.currentIndex
+        val httpCode = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+        val isFormatError = error.cause is UnrecognizedInputFormatException ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+        val isRecoverableHttp = httpCode != null && httpCode in RECOVERABLE_HTTP_CODES
+        Log.w(
+            tag,
+            "handlePlayerError code=${error.errorCodeName} http=$httpCode cause=${error.cause?.javaClass?.simpleName} track=${track?.id} idx=$currentIdx pos=$errorPositionMs retries=$formatRetries streak=$errorStreak",
+        )
         if (
             player != null &&
             track != null &&
-            error.cause is UnrecognizedInputFormatException &&
+            (isFormatError || isRecoverableHttp) &&
             formatRetries < MAX_FORMAT_RETRIES
         ) {
             formatRetries++
+            val savedPos = errorPositionMs
+            val generation = playbackGeneration
             playbackResolver.invalidateHard(track.id)
             _state.update { it.copy(error = null, isBuffering = true, isLoading = true) }
-            Log.w(tag, "Формат потока не распознан, повтор ${formatRetries} для ${track.id}")
-            player.prepare()
-            player.play()
+            Log.w(tag, "Перерезолв потока (попытка $formatRetries) для ${track.id} с позиции $savedPos мс")
+            scope.launch {
+                val fresh = playbackResolver.resolve(track).getOrNull()
+                if (generation != playbackGeneration) return@launch
+                val activePlayer = attachedPlayer ?: return@launch
+                val idx = activePlayer.currentMediaItemIndex
+                if (idx in 0 until activePlayer.mediaItemCount) {
+                    val targetMime = fresh?.mimeType ?: defaultMime(track)
+                    val currentMime = runCatching {
+                        activePlayer.getMediaItemAt(idx).localConfiguration?.mimeType
+                    }.getOrNull()
+                    if (currentMime != targetMime) {
+                        activePlayer.replaceMediaItem(idx, TrackMediaItem.create(track, targetMime))
+                    }
+                    val safePos = clampSeekPosition(savedPos, track.durationMs)
+                    if (safePos > 0L) {
+                        activePlayer.seekTo(idx, safePos)
+                    }
+                }
+                activePlayer.prepare()
+                activePlayer.play()
+            }
             return
         }
         errorStreak++
@@ -785,7 +858,28 @@ class PlayerController @Inject constructor(
     }
 
     fun seekTo(positionMs: Long) {
-        scope.launch { awaitPlayer()?.seekTo(positionMs) }
+        val safeRequested = positionMs.coerceAtLeast(0L)
+        if (resolving) {
+            pendingSeekMs = safeRequested
+            Log.d(tag, "seekTo deferred while resolving: ${safeRequested}ms")
+            return
+        }
+        scope.launch {
+            val player = awaitPlayer() ?: return@launch
+            val duration = player.duration.takeIf { it > 0L }
+                ?: _state.value.currentTrack?.durationMs?.takeIf { it > 0L }
+                ?: 0L
+            val target = clampSeekPosition(safeRequested, duration)
+            Log.d(tag, "seekTo req=${safeRequested}ms target=${target}ms dur=${duration}ms state=${player.playbackState}")
+            player.seekTo(target)
+        }
+    }
+
+    private fun clampSeekPosition(positionMs: Long, durationMs: Long): Long {
+        val nonNeg = positionMs.coerceAtLeast(0L)
+        if (durationMs <= 0L) return nonNeg
+        val maxSeek = (durationMs - SEEK_END_MARGIN_MS).coerceAtLeast(0L)
+        return nonNeg.coerceAtMost(maxSeek)
     }
 
     fun pause() {
@@ -960,9 +1054,11 @@ class PlayerController @Inject constructor(
 
     private companion object {
         const val MAX_CONSECUTIVE_ERRORS = 3
-
         const val MAX_FORMAT_RETRIES = 2
+        const val PREVIOUS_REWIND_MS = 15_000L
+        const val SEEK_END_MARGIN_MS = 500L
         const val FOCUS_RESUME_WINDOW_MS = 15 * 60 * 1000L
+        val RECOVERABLE_HTTP_CODES = setOf(401, 403, 404, 410)
 
         const val PREFETCH_BEFORE_END_MS = 15_000L
         const val PREFETCH_POLL_MS = 2_000L

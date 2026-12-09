@@ -128,6 +128,10 @@ class MusicService : MediaSessionService() {
             mediaItem: androidx.media3.common.MediaItem?,
             reason: Int,
         ) {
+            android.util.Log.d(
+                "FacetPlayback",
+                "Service.onMediaItemTransition id=${mediaItem?.mediaId} reason=$reason pos=${exoPlayer?.currentPosition}",
+            )
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
             ) {
@@ -149,12 +153,27 @@ class MusicService : MediaSessionService() {
             }
         }
 
+        override fun onPlaybackParametersChanged(
+            playbackParameters: androidx.media3.common.PlaybackParameters,
+        ) {
+            android.util.Log.d(
+                "FacetPlayback",
+                "Service.onPlaybackParametersChanged speed=${playbackParameters.speed} pitch=${playbackParameters.pitch}",
+            )
+            crossfadeEngine?.onUserSeekOrSkip()
+        }
+
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            android.util.Log.d(
+                "FacetPlayback",
+                "Service.onPositionDiscontinuity reason=$reason ${oldPosition.mediaItemIndex}:${oldPosition.positionMs}->${newPosition.mediaItemIndex}:${newPosition.positionMs}",
+            )
             if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT ||
                 reason == Player.DISCONTINUITY_REASON_SKIP
             ) {
                 crossfadeEngine?.onUserSeekOrSkip()
@@ -258,17 +277,29 @@ class MusicService : MediaSessionService() {
         )
         playerDspMap[player] = primaryLoudness
 
+        var lastSkipSilence: Boolean? = null
         scope.launch {
             settingsRepository.settings.collect { settings ->
-                silenceSkipping.setEnabled(settings.skipSilenceEnabled)
                 val eqBands = resolveEqBands(settings.equalizerPreset, settings.equalizerCustomBands)
                 playerDspMap.values.forEach { dsp ->
                     dsp.setEnabled(settings.loudnessNormalizationEnabled)
                     dsp.setEqualizer(settings.equalizerEnabled, eqBands)
                 }
-                withContext(Dispatchers.Main) {
-                    exoPlayer?.skipSilenceEnabled = settings.skipSilenceEnabled
-                    standbyPlayer?.skipSilenceEnabled = settings.skipSilenceEnabled
+                if (lastSkipSilence != settings.skipSilenceEnabled) {
+                    lastSkipSilence = settings.skipSilenceEnabled
+                    silenceSkipping.setEnabled(settings.skipSilenceEnabled)
+                    withContext(Dispatchers.Main) {
+                        exoPlayer?.let { p ->
+                            if (p.skipSilenceEnabled != settings.skipSilenceEnabled) {
+                                p.skipSilenceEnabled = settings.skipSilenceEnabled
+                            }
+                        }
+                        standbyPlayer?.let { p ->
+                            if (p.skipSilenceEnabled != settings.skipSilenceEnabled) {
+                                p.skipSilenceEnabled = settings.skipSilenceEnabled
+                            }
+                        }
+                    }
                 }
                 val themeKey = listOf(
                     settings.themeMode.name,
@@ -424,7 +455,7 @@ class MusicService : MediaSessionService() {
             }
 
             override fun seekToPrevious() {
-                if (player.currentPosition > 3000L || !player.hasPreviousMediaItem()) {
+                if (player.currentPosition >= PREVIOUS_REWIND_MS || !player.hasPreviousMediaItem()) {
                     player.seekTo(0L)
                 } else {
                     player.seekToPreviousMediaItem()
@@ -741,6 +772,7 @@ class MusicService : MediaSessionService() {
     }
 
     private companion object {
+        const val PREVIOUS_REWIND_MS = 15_000L
         const val WIDGET_TICK_MS = 50L
         const val FULL_SYNC_TICKS = 200
         const val FRAME_CACHE_MS = 1_000L

@@ -19,6 +19,9 @@ object RustAudioDsp {
     external fun nativeReset(handle: Long)
 
     @JvmStatic
+    external fun nativeResetFilters(handle: Long)
+
+    @JvmStatic
     external fun nativeReconfigure(handle: Long, sampleRate: Int, channels: Int)
 
     @JvmStatic

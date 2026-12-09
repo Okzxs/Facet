@@ -59,6 +59,19 @@ pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeReset
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeResetFilters(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) {
+    if handle != 0 {
+        unsafe {
+            (*((handle as usize) as *mut FacetAudioEngine)).reset_filters();
+        }
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_facet_music_core_player_RustAudioDsp_nativeReconfigure(
     _env: JNIEnv,
     _class: JClass,
@@ -526,6 +539,19 @@ mod tests {
         assert!(exact > remix + 5.0);
         assert!(jaro_winkler("daft punk", "daft punk") == 1.0);
         assert!(jaro_winkler("daft punk", "daft pnk") > 0.92);
+    }
+
+    #[test]
+    fn reset_filters_preserves_lufs_gain_without_volume_jump() {
+        let mut engine = FacetAudioEngine::new(48_000, 2, -14.0);
+        let mut warm = sine_stereo(1000.0, 0.9, 48_000, 1.5);
+        engine.process_f32_interleaved(&mut warm);
+        let steady_rms = rms(&warm[warm.len() - 4800..]);
+        engine.reset_filters();
+        let mut after_flush = sine_stereo(1000.0, 0.9, 48_000, 0.05);
+        engine.process_f32_interleaved(&mut after_flush);
+        let post_flush_rms = rms(&after_flush[..2400]);
+        assert!((post_flush_rms - steady_rms).abs() < 0.08);
     }
 
     #[test]

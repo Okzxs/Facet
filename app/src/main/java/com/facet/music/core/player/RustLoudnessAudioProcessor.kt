@@ -100,14 +100,21 @@ class RustLoudnessAudioProcessor(
         val handle = nativeHandle
         if (handle != 0L && RustAudioDsp.isAvailable) {
             syncNativeParams(handle, force = false)
-            val shouldProcess = enabledFlag.get() ||
-                eqEnabledFlag.get() ||
-                crossfadeTargetGain < 0.999f ||
-                crossfadeRampMs > 0f
+            val xfadeActive = synchronized(crossfadeLock) {
+                crossfadeTargetGain < 0.999f || crossfadeRampMs > 0f
+            }
+            val shouldProcess = enabledFlag.get() || eqEnabledFlag.get() || xfadeActive
             if (shouldProcess && out.isDirect) {
                 when (activeEncoding) {
                     C.ENCODING_PCM_16BIT -> RustAudioDsp.nativeProcessPcm16(handle, out, 0, remaining)
                     C.ENCODING_PCM_FLOAT -> RustAudioDsp.nativeProcessFloat(handle, out, 0, remaining)
+                }
+            }
+            if (xfadeActive) {
+                synchronized(crossfadeLock) {
+                    if (crossfadeTargetGain >= 0.999f && crossfadeRampMs > 0f) {
+                        crossfadeRampMs = 0f
+                    }
                 }
             }
         }
@@ -147,7 +154,7 @@ class RustLoudnessAudioProcessor(
     override fun onFlush() {
         val handle = nativeHandle
         if (handle != 0L && RustAudioDsp.isAvailable) {
-            RustAudioDsp.nativeReset(handle)
+            RustAudioDsp.nativeResetFilters(handle)
             syncNativeParams(handle, force = true)
         }
     }
