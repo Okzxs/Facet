@@ -66,6 +66,9 @@ import coil3.request.crossfade
 import com.facet.music.R
 import com.facet.music.core.player.QueueOrigin
 import com.facet.music.core.player.RepeatMode
+import com.facet.music.core.ui.theme.LocalFacetStyle
+import com.facet.music.core.ui.theme.glassRimBorder
+import com.facet.music.core.ui.theme.liquidGlassHighlightRim
 import com.facet.music.data.model.Track
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -295,10 +298,32 @@ private fun QueueModePillBar(
     onToggleRepeat: () -> Unit,
     onToggleAutoplay: () -> Unit,
 ) {
+    val style = LocalFacetStyle.current
+    val isLiquid = style.effectiveGlassLevel.usesLiquidLens
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isLiquid) {
+                    Modifier.liquidGlassHighlightRim(
+                        alpha = (0.72f * style.glassIntensity).coerceIn(0.45f, 1f),
+                        strokeWidthDp = 1.dp,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         shape = RoundedCornerShape(percent = 50),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (isLiquid) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = if (isLiquid) {
+            glassRimBorder(style.effectiveGlassLevel, style.glassIntensity)
+        } else {
+            null
+        },
     ) {
         Row(
             modifier = Modifier

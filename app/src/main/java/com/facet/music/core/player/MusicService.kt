@@ -116,6 +116,8 @@ class MusicService : MediaSessionService() {
 
     private var exoPlayer: ExoPlayer? = null
     private var standbyPlayer: ExoPlayer? = null
+    private var primaryLoudnessProcessor: RustLoudnessAudioProcessor? = null
+    private var standbyLoudnessProcessor: RustLoudnessAudioProcessor? = null
     private var crossfadeEngine: CrossfadeEngine? = null
     private var sessionAudioAttributes: AudioAttributes? = null
     private var sharedAudioSessionId: Int = 0
@@ -248,15 +250,22 @@ class MusicService : MediaSessionService() {
         sharedAudioSessionId = audioSessionId
 
         val silenceSkipping = androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor()
+        val primaryLoudness = RustLoudnessAudioProcessor().apply {
+            setEnabled(settingsRepository.snapshot?.loudnessNormalizationEnabled ?: true)
+        }
+        primaryLoudnessProcessor = primaryLoudness
         val player = buildManagedPlayer(
             audioAttributes = audioAttributes,
             handleAudioFocus = true,
             silenceSkipping = silenceSkipping,
+            loudnessNormalizer = primaryLoudness,
         )
 
         scope.launch {
             settingsRepository.settings.collect { settings ->
                 silenceSkipping.setEnabled(settings.skipSilenceEnabled)
+                primaryLoudnessProcessor?.setEnabled(settings.loudnessNormalizationEnabled)
+                standbyLoudnessProcessor?.setEnabled(settings.loudnessNormalizationEnabled)
                 withContext(Dispatchers.Main) {
                     exoPlayer?.skipSilenceEnabled = settings.skipSilenceEnabled
                     standbyPlayer?.skipSilenceEnabled = settings.skipSilenceEnabled
@@ -310,6 +319,7 @@ class MusicService : MediaSessionService() {
         audioAttributes: AudioAttributes,
         handleAudioFocus: Boolean,
         silenceSkipping: androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor? = null,
+        loudnessNormalizer: RustLoudnessAudioProcessor? = null,
     ): ExoPlayer {
         val mediaSourceFactory = DefaultMediaSourceFactory(
             playbackDataSourceFactory.cacheDataSourceFactory,
@@ -321,6 +331,9 @@ class MusicService : MediaSessionService() {
             ?: androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor().apply {
                 setEnabled(settingsRepository.snapshot?.skipSilenceEnabled == true)
             }
+        val normalizer = loudnessNormalizer ?: RustLoudnessAudioProcessor().apply {
+            setEnabled(settingsRepository.snapshot?.loudnessNormalizationEnabled ?: true)
+        }
         val built = ExoPlayer.Builder(this)
             .setLoadControl(
                 androidx.media3.exoplayer.DefaultLoadControl.Builder()
@@ -333,7 +346,7 @@ class MusicService : MediaSessionService() {
                     .build(),
             )
             .setMediaSourceFactory(mediaSourceFactory)
-            .setRenderersFactory(FacetRenderersFactory(this, processor))
+            .setRenderersFactory(FacetRenderersFactory(this, processor, normalizer))
             .setAudioAttributes(audioAttributes, handleAudioFocus)
             .setHandleAudioBecomingNoisy(handleAudioFocus)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -346,9 +359,14 @@ class MusicService : MediaSessionService() {
 
     private fun ensureStandbyPlayer(audioAttributes: AudioAttributes): ExoPlayer {
         standbyPlayer?.let { return it }
+        val normalizer = RustLoudnessAudioProcessor().apply {
+            setEnabled(settingsRepository.snapshot?.loudnessNormalizationEnabled ?: true)
+        }
+        standbyLoudnessProcessor = normalizer
         return buildManagedPlayer(
             audioAttributes = audioAttributes,
             handleAudioFocus = false,
+            loudnessNormalizer = normalizer,
         ).also { standbyPlayer = it }
     }
 

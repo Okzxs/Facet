@@ -158,6 +158,7 @@ import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.cloudPress
 import com.facet.music.core.ui.theme.glassRimBorder
 import com.facet.music.core.ui.theme.glassSurfaceColor
+import com.facet.music.core.ui.theme.liquidGlassHighlightRim
 import com.facet.music.core.ui.theme.PillShape
 import com.facet.music.core.ui.theme.bestContentColor
 import com.facet.music.core.ui.theme.contrastContentColor
@@ -1406,6 +1407,22 @@ private fun CloudPlayerPanel(
 
         Spacer(Modifier.height(20.dp))
 
+        val facetStyle = LocalFacetStyle.current
+        val isLiquidGlass = facetStyle.effectiveGlassLevel.usesLiquidLens
+        val pillGlassBorder = if (isLiquidGlass) {
+            glassRimBorder(facetStyle.effectiveGlassLevel, facetStyle.glassIntensity)
+        } else {
+            null
+        }
+        val pillGlassMod = if (isLiquidGlass) {
+            Modifier.liquidGlassHighlightRim(
+                alpha = (0.75f * facetStyle.glassIntensity).coerceIn(0.45f, 1f),
+                strokeWidthDp = 1.dp,
+            )
+        } else {
+            Modifier
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1416,14 +1433,19 @@ private fun CloudPlayerPanel(
             Surface(
                 onClick = onSpeedClick,
                 shape = CircleShape,
-                color = contentColor.copy(alpha = 0.08f),
-                contentColor = contentColor.copy(alpha = 0.86f),
+                color = contentColor.copy(alpha = if (isLiquidGlass) 0.12f else 0.08f),
+                contentColor = contentColor.copy(alpha = 0.88f),
+                border = pillGlassBorder,
             ) {
-                Text(
-                    text = if (playbackSpeed == 1f) "1×" else "${playbackSpeed}×",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                )
+                Box(
+                    modifier = pillGlassMod.padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (playbackSpeed == 1f) "1×" else "${playbackSpeed}×",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                }
             }
 
             if (onLyricsClick != null) {
@@ -1431,14 +1453,15 @@ private fun CloudPlayerPanel(
                     onClick = onLyricsClick,
                     shape = CircleShape,
                     color = if (isLyricsMode) {
-                        accentColor.copy(alpha = 0.22f)
+                        accentColor.copy(alpha = if (isLiquidGlass) 0.28f else 0.22f)
                     } else {
-                        contentColor.copy(alpha = 0.08f)
+                        contentColor.copy(alpha = if (isLiquidGlass) 0.12f else 0.08f)
                     },
-                    contentColor = if (isLyricsMode) accentColor else contentColor.copy(alpha = 0.88f),
+                    contentColor = if (isLyricsMode) accentColor else contentColor.copy(alpha = 0.90f),
+                    border = pillGlassBorder,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                        modifier = pillGlassMod.padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -1461,11 +1484,12 @@ private fun CloudPlayerPanel(
             Surface(
                 onClick = onQueueClick,
                 shape = CircleShape,
-                color = contentColor.copy(alpha = 0.08f),
-                contentColor = contentColor.copy(alpha = 0.86f),
+                color = contentColor.copy(alpha = if (isLiquidGlass) 0.12f else 0.08f),
+                contentColor = contentColor.copy(alpha = 0.88f),
+                border = pillGlassBorder,
             ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = pillGlassMod.padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

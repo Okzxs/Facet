@@ -187,6 +187,7 @@ class SettingsRepositoryImpl @Inject constructor(
             ?.takeIf { it in AppSettings.TRANSITION_STYLES }
             ?: AppSettings.TRANSITION_YANDEX,
         autoplayEnabled = prefs.getBoolean(KEY_AUTOPLAY_ENABLED, true),
+        loudnessNormalizationEnabled = prefs.getBoolean(KEY_LOUDNESS_NORMALIZATION, true),
     ).also { CensorshipSettings.preferUncensored = it.preferUncensored }
 
     private fun loadSearchSources(): Set<ServiceType> {
@@ -733,6 +734,13 @@ class SettingsRepositoryImpl @Inject constructor(
         _settings.update { (it ?: AppSettings()).copy(autoplayEnabled = enabled) }
     }
 
+    override suspend fun setLoudnessNormalizationEnabled(enabled: Boolean) {
+        withContext(Dispatchers.IO) {
+            prefs.edit().putBoolean(KEY_LOUDNESS_NORMALIZATION, enabled).apply()
+        }
+        _settings.update { (it ?: AppSettings()).copy(loudnessNormalizationEnabled = enabled) }
+    }
+
     override suspend fun setAudioBufferProfile(profile: String) {
         val normalized = profile.takeIf { it in AppSettings.AUDIO_BUFFER_PROFILES } ?: "MEDIUM"
         withContext(Dispatchers.IO) {
@@ -865,6 +873,8 @@ class SettingsRepositoryImpl @Inject constructor(
         const val KEY_TRANSITION_STYLE = "transition_style"
 
         const val KEY_AUTOPLAY_ENABLED = "autoplay_enabled"
+
+        const val KEY_LOUDNESS_NORMALIZATION = "loudness_normalization"
 
         val EQUALIZER_PRESETS = setOf("FLAT", "BASS", "VOCAL", "ROCK", "ELECTRONIC", "CUSTOM")
         const val KEY_LEGACY_SEARCH_SERVICE = "search_service"

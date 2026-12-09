@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.facet.music.core.ui.theme.GlassLevel
 import com.facet.music.core.ui.theme.LocalFacetStyle
@@ -24,6 +25,7 @@ import com.facet.music.core.ui.theme.Motion
 import com.facet.music.core.ui.theme.ThemeFamily
 import com.facet.music.core.ui.theme.glassRimBorder
 import com.facet.music.core.ui.theme.glassSurfaceColor
+import com.facet.music.core.ui.theme.liquidGlassHighlightRim
 import com.facet.music.data.model.Track
 import com.facet.music.navigation.BottomNavItem
 import dev.chrisbanes.haze.ExperimentalHazeApi
@@ -142,17 +144,15 @@ fun CloudBottomShelf(
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
             if (showMiniPlayer && track != null) {
-                val miniShape = if (family == ThemeFamily.FLOW) {
-                    RoundedCornerShape(24.dp)
-                } else {
-                    RoundedCornerShape(22.dp)
-                }
+                val miniRadius = if (family == ThemeFamily.FLOW) 24.dp else 22.dp
+                val miniShape = RoundedCornerShape(miniRadius)
                 GlassShelfSurface(
                     shape = miniShape,
                     glassLevel = glassLevel,
                     intensity = intensity,
                     hazeState = hazeState,
                     base = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    cornerRadiusDp = miniRadius,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     FloatingMiniPlayer(
@@ -221,6 +221,7 @@ fun CloudBottomShelf(
         hazeState = hazeState,
         base = MaterialTheme.colorScheme.surfaceContainerHigh,
         floatingShadow = !attached,
+        cornerRadiusDp = 28.dp,
         modifier = positionedModifier,
     ) {
         Column(
@@ -275,6 +276,7 @@ private fun GlassShelfSurface(
     base: Color,
     modifier: Modifier = Modifier,
     floatingShadow: Boolean = true,
+    cornerRadiusDp: Dp? = null,
     content: @Composable () -> Unit,
 ) {
     val blurred = glassLevel.usesBlur && hazeState != null
@@ -295,9 +297,22 @@ private fun GlassShelfSurface(
         HazeStyle.Unspecified
     }
     val surfaceModifier = if (blurred) {
-        modifier.clip(shape).hazeEffect(hazeState, style = hazeStyle) {
-            inputScale = HazeInputScale.Fixed(0.33f)
-        }
+        modifier
+            .clip(shape)
+            .hazeEffect(hazeState, style = hazeStyle) {
+                inputScale = HazeInputScale.Fixed(0.33f)
+            }
+            .then(
+                if (glassLevel.usesLiquidLens) {
+                    Modifier.liquidGlassHighlightRim(
+                        alpha = (0.72f * intensity).coerceIn(0.4f, 1f),
+                        strokeWidthDp = 1.1.dp,
+                        cornerRadiusDp = cornerRadiusDp,
+                    )
+                } else {
+                    Modifier
+                },
+            )
     } else {
         modifier
     }

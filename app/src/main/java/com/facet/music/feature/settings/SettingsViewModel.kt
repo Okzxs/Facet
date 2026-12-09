@@ -193,6 +193,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setAutoplayEnabled(enabled) }
     }
 
+    fun setLoudnessNormalizationEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setLoudnessNormalizationEnabled(enabled) }
+    }
+
     fun saveSoundCloudClientId(clientId: String) {
         viewModelScope.launch {
             settingsRepository.setSoundCloudClientId(clientId.trim())

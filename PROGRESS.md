@@ -1,8 +1,15 @@
 # PROGRESS.md — История разработки
 
-## Последнее обновление: 09.12.2026 (сессия 110, ветка `v2-redesign`)
+## Последнее обновление: 09.12.2026 (сессия 111, ветка `v2-redesign`)
 
 ---
+
+## Ветка `v2-redesign`: привязка Liquid Glass к Flow, Rust Audio DSP (LUFS), чистка истории коммитов и правило /humanizer (09.12.2026)
+
+- **Liquid Glass строго привязан к `Flow` / режиму `Liquid` (`ExpressiveBottomDock.kt`, `LiquidGlass.kt`, `CloudBottomShelf.kt`, `PlayerScreen.kt`, `PlayerQueueSheet.kt`, `SearchScreen.kt`, `WaveScreen.kt`).** В `Cloud` (режимы `OFF`/`TINT`) хроматическая оптическая линза на навигации больше не появляется — при перетаскивании скользит чистая тональная капсула. В `Flow` (и везде при включённом `Liquid`) стеклянные поверхности с 45° specular rim (`liquidGlassHighlightRim` с точным `cornerRadiusDp` под форму поверхности) и `glassRimBorder` работают единообразно на доке, мини-плеере, капсулах плеера (`1×`, `Текст песни`, `Очередь`), панели очереди, поиске и переключателе настроений Волны.
+- **Нативный Rust Audio DSP + LUFS-нормализация (`rust-core/`, `RustAudioDsp.kt`, `RustLoudnessAudioProcessor.kt`, `FacetRenderersFactory.kt`, `MusicService.kt`, `SettingsHubScreen.kt`, `.github/workflows/android_release.yml`).** Подключён Rust-крейт `facet_audio_dsp` с K-взвешиванием по ITU-R BS.1770-4, нормализатором громкости в реальном времени к `-14 LUFS` (порог тишины `-70 LUFS`, плавная огибающая `[-14..+6 dB]`) и мягким пиковым лимитером `-1 dBFS` (`tanh`). Сборка для `arm64-v8a` и `armeabi-v7a` через `cargo ndk`, zero-copy JNI для `PCM_16BIT` и `PCM_FLOAT`, переключатель «Нормализация громкости» в «Плеер и звук», шаг сборки Rust добавлен в CI.
+- **История коммитов и правило релиза (`AGENTS.md`, `/home/souler/.agents/skills/humanizer`).** Установлен скилл `/humanizer`, в `AGENTS.md` закреплено правило перезаписывать `CHANGELOG.md` строго под текущую версию (по факту «что сделано» от последнего релиза) на человеческом языке. Названия всех коммитов в истории приведены к единому краткому виду в прошедшем времени без упоминаний сторонних приложений.
+- **Проверка.** `cargo test --manifest-path rust-core/Cargo.toml` — **4/4 passed, 0 warnings**; `testDebugUnitTest` — **520/520 passed (0 failures, 1 skipped)**; `assembleDebug` — BUILD SUCCESSFUL (SHA-256 `77548c5cf3d473905085f05faa6a075251aa336ff0d8e342ad9004c65c2f5a56`); живая проверка на Samsung SM-A266B в `Cloud` (без линзы) и `Flow` (с Liquid Glass линзой и гладкой обводкой капсул + переключатель Rust DSP), 0 крашей. Release локально не собирался.
 
 ## Ветка `v2-redesign`: прямой свёрнутый плеер с морфом обложки + настоящая хроматическая Liquid Glass линза (`rx-playa`) (09.12.2026)
 

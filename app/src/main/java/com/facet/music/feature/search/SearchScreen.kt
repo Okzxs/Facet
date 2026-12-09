@@ -149,7 +149,10 @@ import com.facet.music.core.ui.components.DockAwareSnackbarHost
 import com.facet.music.core.service.ServiceHealth
 import com.facet.music.core.service.ServiceType
 import com.facet.music.core.ui.theme.CloudReveal
+import com.facet.music.core.ui.theme.LocalFacetStyle
 import com.facet.music.core.ui.theme.cloudPress
+import com.facet.music.core.ui.theme.glassRimBorder
+import com.facet.music.core.ui.theme.liquidGlassHighlightRim
 import com.facet.music.core.ui.theme.StatusOnlineDark
 import com.facet.music.core.ui.theme.StatusOnlineLight
 import com.facet.music.core.ui.components.AddToPlaylistSheet
@@ -772,9 +775,15 @@ private fun ExpressiveSearchField(
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
 
+    val style = LocalFacetStyle.current
+    val isLiquid = style.effectiveGlassLevel.usesLiquidLens
     val containerColor by animateColorAsState(
-        targetValue = if (focused) MaterialTheme.colorScheme.surfaceContainerHighest
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        targetValue = when {
+            isLiquid && focused -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+            isLiquid -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.56f)
+            focused -> MaterialTheme.colorScheme.surfaceContainerHighest
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
         animationSpec = tween(200),
         label = "searchContainer",
     )
@@ -793,10 +802,24 @@ private fun ExpressiveSearchField(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp),
+            .heightIn(min = 52.dp)
+            .then(
+                if (isLiquid) {
+                    Modifier.liquidGlassHighlightRim(
+                        alpha = (0.72f * style.glassIntensity).coerceIn(0.45f, 1f),
+                        strokeWidthDp = 1.dp,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         shape = CircleShape,
         color = containerColor,
-        border = BorderStroke(if (focused) 1.dp else 0.5.dp, borderColor),
+        border = if (isLiquid && !focused) {
+            glassRimBorder(style.effectiveGlassLevel, style.glassIntensity)
+        } else {
+            BorderStroke(if (focused) 1.dp else 0.5.dp, borderColor)
+        },
     ) {
         Row(
             modifier = Modifier

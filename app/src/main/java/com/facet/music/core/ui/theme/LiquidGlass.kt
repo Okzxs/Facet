@@ -301,6 +301,7 @@ fun Modifier.liquidGlassDispersionLens(
 fun Modifier.liquidGlassHighlightRim(
     alpha: Float,
     strokeWidthDp: Dp = 1.2.dp,
+    cornerRadiusDp: Dp? = null,
 ): Modifier = composed {
     if (alpha <= 0.01f) return@composed this
     val shader = remember {
@@ -312,7 +313,8 @@ fun Modifier.liquidGlassHighlightRim(
     }
     this.drawWithContent {
         drawContent()
-        val radius = minOf(size.width, size.height) * 0.5f
+        val maxRadius = minOf(size.width, size.height) * 0.5f
+        val radius = cornerRadiusDp?.toPx()?.coerceAtMost(maxRadius) ?: maxRadius
         val strokePx = strokeWidthDp.toPx()
         if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching {

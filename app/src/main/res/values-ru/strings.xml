@@ -869,4 +869,6 @@
     <string name="queue_autoplay_title">Автовоспроизведение</string>
     <string name="queue_autoplay_subtitle">Похожая музыка, выбранная для воспроизведения следующей</string>
     <string name="queue_autoplay_pending">Похожие треки подберутся автоматически ближе к концу очереди</string>
+    <string name="settings_loudness_norm_title">Нормализация громкости</string>
+    <string name="settings_loudness_norm_hint">Выравнивает громкость треков до -14 LUFS с лимитером через Rust DSP</string>
 </resources>

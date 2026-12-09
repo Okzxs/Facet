@@ -118,6 +118,9 @@ import coil3.compose.AsyncImage
 import com.facet.music.BuildConfig
 import com.facet.music.R
 import com.facet.music.core.text.MusicNormalizer
+import com.facet.music.core.ui.theme.LocalFacetStyle
+import com.facet.music.core.ui.theme.glassRimBorder
+import com.facet.music.core.ui.theme.liquidGlassHighlightRim
 import com.facet.music.core.ui.components.AppLoadingIndicator
 import com.facet.music.core.ui.components.EmptyState
 import com.facet.music.core.ui.components.formatDuration
@@ -579,11 +582,32 @@ private fun WaveMoodSection(
     onMood: (WaveMood) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val style = LocalFacetStyle.current
+    val isLiquid = style.effectiveGlassLevel.usesLiquidLens
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (isLiquid) {
+                    Modifier.liquidGlassHighlightRim(
+                        alpha = (0.72f * style.glassIntensity).coerceIn(0.45f, 1f),
+                        strokeWidthDp = 1.dp,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         shape = PillShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        color = if (isLiquid) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.58f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = if (isLiquid) {
+            glassRimBorder(style.effectiveGlassLevel, style.glassIntensity)
+        } else {
+            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+        },
     ) {
         Row(
             modifier = Modifier

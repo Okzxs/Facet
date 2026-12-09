@@ -506,6 +506,14 @@ fun PlaybackSettingsScreen(
             )
         }
         item {
+            SwitchSetting(
+                title = stringResource(R.string.settings_loudness_norm_title),
+                hint = stringResource(R.string.settings_loudness_norm_hint),
+                checked = settings.loudnessNormalizationEnabled,
+                onCheckedChange = viewModel::setLoudnessNormalizationEnabled,
+            )
+        }
+        item {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                 val crossfadeSeconds = (settings.fadeMs / 1000f).coerceIn(0f, 12f)
                 val roundedSec = kotlin.math.round(crossfadeSeconds).toInt()

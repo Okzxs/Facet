@@ -57,3 +57,5 @@ postman/
 # Артефакты аудита и скриншоты (не входят в релиз)
 graphify-out/
 docs/screenshots/
+
+rust-core/target/

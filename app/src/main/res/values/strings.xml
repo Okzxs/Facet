@@ -862,4 +862,6 @@
     <string name="queue_autoplay_title">Autoplay</string>
     <string name="queue_autoplay_subtitle">Similar music chosen to play next</string>
     <string name="queue_autoplay_pending">Similar tracks will be added automatically near the end of the queue</string>
+    <string name="settings_loudness_norm_title">Loudness normalization</string>
+    <string name="settings_loudness_norm_hint">Levels track volume to -14 LUFS with true-peak limiting via Rust DSP</string>
 </resources>

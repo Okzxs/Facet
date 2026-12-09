@@ -289,8 +289,8 @@ private fun LiquidGlassDockBar(
     val pillShape = RoundedCornerShape(percent = 50)
     val lift = motion.lift
     val stretch = motion.stretch
-    val lensActive = !motion.isFlat && barSize.width > 0 && barSize.height > 0 && tabWidthPx > 0f
-    val useOpticalLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val useOpticalLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && effectiveGlass.usesLiquidLens
+    val lensActive = useOpticalLens && !motion.isFlat && barSize.width > 0 && barSize.height > 0 && tabWidthPx > 0f
 
     val restFillColor = when {
         isFlow && effectiveGlass == GlassLevel.LIQUID ->

@@ -1,6 +1,7 @@
 package com.facet.music.core.player
 
 import android.content.Context
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -12,6 +13,7 @@ import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 class FacetRenderersFactory(
     context: Context,
     private val silenceSkipping: SilenceSkippingAudioProcessor,
+    private val loudnessNormalizer: RustLoudnessAudioProcessor? = null,
 ) : DefaultRenderersFactory(context) {
 
     override fun buildAudioSink(
@@ -19,8 +21,13 @@ class FacetRenderersFactory(
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean,
     ): AudioSink {
+        val customProcessors: Array<AudioProcessor> = if (loudnessNormalizer != null) {
+            arrayOf(loudnessNormalizer)
+        } else {
+            arrayOf()
+        }
         val chain = DefaultAudioSink.DefaultAudioProcessorChain(
-            arrayOf(),
+            customProcessors,
             silenceSkipping,
             SonicAudioProcessor(),
         )
